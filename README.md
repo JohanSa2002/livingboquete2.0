@@ -23,7 +23,7 @@ v1) viven aparte en `.env.cloud`. Ver `.env.example` para todas las claves:
 | `ADMIN_PASS`, `ADMIN_SECRET` | **Obligatorias.** Sin ellas el panel queda bloqueado (no hay valores por defecto) |
 | `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO` | Envío de la ficha PDF y avisos de leads |
 | `LEADS_NOTIFY_TO` | Opcional: buzón que recibe un aviso por cada lead nuevo (si falta, usa `EMAIL_REPLY_TO`) |
-| `NUXT_PUBLIC_GOOGLE_MAPS_KEY` | Opcional: tiles de Google en vez de OpenStreetMap |
+| `NUXT_PUBLIC_GOOGLE_MAPS_KEY` | Tiles de Google (Map Tiles API) en vez de OpenStreetMap, cuyo servidor público no admite producción. Va al navegador: restríngela por referrer HTTP y a la Map Tiles API |
 | `SITE_URL` | URL pública (sitemap, SEO, enlaces en correos) |
 
 | Script | Qué hace |
@@ -88,8 +88,10 @@ scripts/                 seeds, setup de storage, copia nube→local, imágenes 
 
 - Login del admin: comparación en tiempo constante y bloqueo de 15 min tras 5 intentos fallidos
   por IP. El contador vive en memoria, así que en Vercel aplica por instancia.
-- Formularios públicos: honeypot (`LeadTrap`) y tiempo mínimo de llenado (2 s). Si el servidor
-  detecta un bot, responde éxito sin guardar nada. Además valida longitudes y el formato del email.
+- Formularios públicos: honeypot (`LeadTrap`) y tiempo mínimo de llenado (2 s, obligatorio). Si el
+  servidor detecta un bot, responde éxito sin guardar nada. Además valida longitudes y el formato
+  del email, y limita a 5 envíos cada 10 min por IP (en memoria: en Vercel aplica por instancia;
+  fuera de Vercel, el proxy debe sobrescribir `X-Forwarded-For`).
 - Todo texto de un visitante que va a un correo se escapa (`escapeHtml`).
 
 ## Pendientes conocidos

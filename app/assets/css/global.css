@@ -474,3 +474,15 @@ main:focus { outline: none; box-shadow: none; }
   .glass-dark { background: rgba(22, 30, 20, .9); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .glass-light { background: var(--color-cream); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+
+/* Google Maps logo on maps that use Google tiles (see app/utils/addBaseLayer.ts).
+   Leaflet builds it outside Vue's tree, so it lives here. Height and clear
+   space follow Google's attribution rules: 16–19 px tall, 10 px left/top/right,
+   5 px below; never covered by another control. */
+.leaflet-control.gmaps-logo {
+  display: block;
+  height: 18px;
+  width: auto;
+  margin: 10px 10px 5px;
+  pointer-events: none;
+}

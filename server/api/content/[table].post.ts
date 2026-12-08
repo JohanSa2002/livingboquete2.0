@@ -7,6 +7,21 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'id required', data: { error: 'id required' } })
   }
 
+  // A new item must never land on top of an existing one: insert (not upsert),
+  // so the database itself rejects a repeated id.
+  if (getQuery(event).create) {
+    const { error } = await getSupabase()
+      .from(table)
+      .insert({ id: body.id, data: body })
+    if (error) {
+      const duplicate = error.code === '23505'
+      const message = duplicate ? `Ya existe un elemento con el ID "${body.id}". Usa otro ID o edita el existente.` : error.message
+      throw createError({ statusCode: duplicate ? 409 : 500, statusMessage: duplicate ? 'Duplicate id' : error.message, data: { error: message } })
+    }
+    await invalidatePublicContent(table)
+    return { ok: true }
+  }
+
   // Merge onto the existing row instead of overwriting it outright: the admin
   // form schema doesn't cover every field a row can have (e.g. rentals'
   // reviewsList), so a plain overwrite silently drops anything the form

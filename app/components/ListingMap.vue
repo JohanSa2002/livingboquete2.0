@@ -154,7 +154,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="lmap-wrap">
-    <div ref="mapEl" class="lmap" data-lenis-prevent :aria-label="lang === 'en' ? 'Map of listings' : 'Mapa de propiedades'" role="region" />
+    <div ref="mapEl" class="lmap" :style="{ '--lmap-inset': `${bottomInset ?? 0}px` }" data-lenis-prevent :aria-label="lang === 'en' ? 'Map of listings' : 'Mapa de propiedades'" role="region" />
     <div v-if="!ready" class="lmap-loading" aria-hidden="true">
       {{ lang === 'en' ? 'Loading map…' : 'Cargando mapa…' }}
     </div>
@@ -180,6 +180,9 @@ onBeforeUnmount(() => {
   color: var(--color-ink-soft);
   background: var(--color-sand-deep);
 }
+/* The bottom controls (attribution, Google logo) sit above the mobile results
+   sheet instead of under it. */
+.lmap .leaflet-bottom { bottom: var(--lmap-inset, 0px); }
 .lmap .leaflet-control-attribution { font-size: 10px; background: rgba(245,240,232,.85); }
 .lmap .leaflet-bar { border: none; box-shadow: 0 2px 8px rgba(37,29,20,.2); }
 .lmap .leaflet-bar a { background: var(--color-white); color: var(--color-ink); border-color: var(--color-border-soft); }

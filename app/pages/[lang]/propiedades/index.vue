@@ -16,7 +16,7 @@ usePageSeo({
 // the HTML and start downloading Leaflet while the page hydrates instead of
 // after the map mounts. (Not preloading the cards' placeholder art: it isn't
 // the LCP and, at high priority, it competed with the critical CSS.)
-useHead({ link: [{ rel: 'preconnect', href: MAP_TILE_ORIGIN }] })
+useHead({ link: [{ rel: 'preconnect', href: useRuntimeConfig().public.googleMapsKey ? GOOGLE_TILE_ORIGIN : MAP_TILE_ORIGIN }] })
 if (import.meta.client) void loadLeaflet()
 
 const { lang } = useLocale()

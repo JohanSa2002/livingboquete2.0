@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { ContentTable } from '#shared/types/content'
 
 interface ReadOpts {
@@ -58,10 +59,16 @@ export const readPublicContent = defineCachedFunction(readFromSupabase, {
   name: CACHE_NAME,
   maxAge: MAX_AGE,
   swr: true,
+  // The options come from the query string, so they're hashed as a structure:
+  // joined as text, a value like ?id=- could land on the full list's entry.
   getKey: (table: ContentTable, { id, exclude, limit }: ReadOpts) =>
-    `${table}:${id ?? '-'}_${exclude ?? '-'}_${limit ?? '-'}`,
+    `${table}:${createHash('sha1').update(JSON.stringify([id ?? null, exclude ?? null, limit ?? null])).digest('hex')}`,
 })
 
 export async function invalidatePublicContent(table: ContentTable) {
-  await useStorage('cache').clear(`nitro:functions:${CACHE_NAME}:${table}`)
+  // Key by key: storage.clear() only empties whole mounts, and this prefix
+  // isn't one, so it would silently remove nothing.
+  const cache = useStorage('cache')
+  const keys = await cache.getKeys(`nitro:functions:${CACHE_NAME}:${table}`)
+  await Promise.all(keys.map(key => cache.removeItem(key)))
 }

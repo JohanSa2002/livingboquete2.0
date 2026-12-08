@@ -25,10 +25,10 @@ export default defineEventHandler(async (event) => {
 
   // Bot signals: the honeypot got filled, or the form went out too fast. The
   // reply looks like a success so the bot has nothing to adjust against.
-  // elapsed_ms is only judged when sent, so a page cached from before this
-  // check can still submit.
+  // Every form on the site sends elapsed_ms, so a request without it didn't
+  // come from one.
   const elapsed = Number(body.elapsed_ms)
-  if (text(body.website) || (body.elapsed_ms !== undefined && elapsed < MIN_FILL_MS)) {
+  if (text(body.website) || !(elapsed >= MIN_FILL_MS)) {
     return { ok: true }
   }
 
@@ -44,6 +44,14 @@ export default defineEventHandler(async (event) => {
     throw badRequest('nombre and (email or celular) required')
   }
   if (email && !EMAIL_RE.test(email)) throw badRequest('invalid email')
+
+  // Counted only once the submission is valid, so fixing a typo doesn't use up
+  // the allowance.
+  const retryAfter = takeLeadSlot(event)
+  if (retryAfter) {
+    setResponseHeader(event, 'Retry-After', retryAfter)
+    throw createError({ statusCode: 429, statusMessage: 'Too many requests', data: { error: 'Too many requests' } })
+  }
 
   const personas = Number(body.personas)
   const lead = {

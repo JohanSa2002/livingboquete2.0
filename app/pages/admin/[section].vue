@@ -196,12 +196,16 @@ async function save() {
   }
   saving.value = true
   try {
-    await $fetch(`/api/content/${section.value}`, { method: 'POST', body: form.value })
+    await $fetch(`/api/content/${section.value}`, {
+      method: 'POST',
+      query: editing.value ? {} : { create: 1 },
+      body: form.value,
+    })
     modalOpen.value = false
     await refresh()
   }
-  catch {
-    alert('Error al guardar')
+  catch (err: any) {
+    alert(err?.data?.data?.error ?? 'Error al guardar')
   }
   finally {
     saving.value = false
@@ -438,7 +442,7 @@ function displayName(item: any) {
             <!-- text (amen is a comma-joined list) -->
             <template v-if="f.type === 'text'">
               <input v-if="f.key === 'amen'" v-model="amenText().value" class="f-input" :placeholder="placeholderFor(f.key)">
-              <input v-else-if="f.key === 'id' && byKind && editing" :value="form.id" class="f-input" readonly>
+              <input v-else-if="f.key === 'id' && editing" :value="form.id" class="f-input" readonly>
               <input v-else v-model="field(f.key).value" class="f-input" :placeholder="placeholderFor(f.key)">
             </template>
 
