@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2000 1200" width="2000" height="1200" font-family="Arial, sans-serif">
+  <!-- Placeholder site plan for the demo project. Lot centres match the
+       x/y percentages in shared/projects/demo.ts. -->
+  <rect width="2000" height="1200" fill="#dfe8cf"/>
+  <!-- trees -->
+  <g fill="#a9c48a" opacity=".8">
+    <circle cx="80" cy="90" r="50"/><circle cx="160" cy="60" r="38"/><circle cx="1880" cy="120" r="60"/>
+    <circle cx="1930" cy="1080" r="55"/><circle cx="90" cy="1110" r="48"/><circle cx="1700" cy="1120" r="40"/>
+  </g>
+  <!-- main road -->
+  <rect x="0" y="520" width="2000" height="140" fill="#cfc7b8"/>
+  <line x1="0" y1="590" x2="2000" y2="590" stroke="#fff" stroke-width="6" stroke-dasharray="40 30"/>
+  <text x="1000" y="640" font-size="30" fill="#7a705f" text-anchor="middle" letter-spacing="6">CALLE PRINCIPAL</text>
+  <!-- lots, top row -->
+  <g fill="#f5efe2" stroke="#b9a98a" stroke-width="5">
+    <rect x="240" y="160" width="400" height="300" rx="8"/>
+    <rect x="700" y="160" width="400" height="300" rx="8"/>
+    <rect x="1160" y="160" width="400" height="300" rx="8"/>
+    <rect x="400" y="720" width="400" height="300" rx="8"/>
+    <rect x="960" y="720" width="400" height="300" rx="8"/>
+  </g>
+  <!-- house footprints -->
+  <g fill="#e3d6bd" stroke="#a8946f" stroke-width="3">
+    <rect x="330" y="230" width="220" height="150"/>
+    <rect x="790" y="230" width="220" height="150"/>
+    <rect x="1250" y="230" width="220" height="150"/>
+    <rect x="490" y="790" width="220" height="150"/>
+    <rect x="1050" y="790" width="220" height="150"/>
+  </g>
+  <!-- social area -->
+  <rect x="1440" y="720" width="420" height="300" rx="8" fill="#eef3e6" stroke="#9db58a" stroke-width="5"/>
+  <rect x="1500" y="780" width="200" height="110" rx="30" fill="#8cc4d6"/>
+  <text x="1650" y="960" font-size="34" fill="#5f7a4f" text-anchor="middle">Área social</text>
+  <!-- green area -->
+  <rect x="1620" y="160" width="300" height="300" rx="8" fill="#c3d9a8" stroke="#9db58a" stroke-width="5"/>
+  <text x="1770" y="320" font-size="34" fill="#5f7a4f" text-anchor="middle">Zona verde</text>
+  <!-- north -->
+  <g transform="translate(110 300)" fill="#7a705f">
+    <polygon points="0,-60 22,10 0,0 -22,10"/>
+    <text y="50" font-size="34" text-anchor="middle">N</text>
+  </g>
+</svg>

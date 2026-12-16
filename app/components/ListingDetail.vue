@@ -3,6 +3,7 @@ import type { LandListing, ListingSummary, SaleListing } from '#shared/types/con
 import type { IconName } from '~/components/Icon.vue'
 import { AMEN_LABELS, BOQUETE_ZONES } from '#shared/utils/constants'
 import { getTour } from '#shared/tours'
+import { getProject } from '#shared/projects'
 import { KIND_SLUGS, formatListingPrice, kindMeta, listingTypeLabel, pricePerSqm } from '#shared/utils/listings'
 
 // Listing page for homes for sale and land (rentals keep their own layout).
@@ -15,6 +16,7 @@ const l = computed(() => props.listing)
 const en = computed(() => lang.value === 'en')
 const meta = computed(() => kindMeta(l.value.kind))
 const zone = computed(() => BOQUETE_ZONES.find(z => z.id === l.value.zone))
+const project = computed(() => getProject(l.value.id))
 const tour = computed(() => getTour(l.value.id))
 const backHref = computed(() => `${localePath('/propiedades')}?tipo=${KIND_SLUGS[l.value.kind]}`)
 
@@ -166,9 +168,12 @@ useHead(() => ({
     </section>
 
     <!-- 360° TOUR -->
-    <section v-if="tour" class="pad-sec ld-tour" aria-labelledby="ld-tour-title">
-      <h2 id="ld-tour-title" class="ld-tour-title">{{ en ? 'Virtual 360° tour' : 'Tour virtual 360°' }}</h2>
-      <PanoramaTour :tour="tour" :title="t(l.name)" />
+    <section v-if="project || tour" class="pad-sec ld-tour" aria-labelledby="ld-tour-title">
+      <h2 id="ld-tour-title" class="ld-tour-title">
+        {{ project?.type === 'multi' ? (en ? 'Choose your home' : 'Elige tu casa') : (en ? 'Virtual 360° tour' : 'Tour virtual 360°') }}
+      </h2>
+      <ProjectViewer v-if="project" :project="project" :contact-href="waHref || undefined" />
+      <PanoramaTour v-else-if="tour" :tour="tour" :title="t(l.name)" />
     </section>
 
     <!-- CONTENT -->

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { AMEN_LABELS } from '#shared/utils/constants'
 import { getTour } from '#shared/tours'
+import { getProject } from '#shared/projects'
 import type { LandListing, Listing, ListingSummary, Rental, RentListing, SaleListing } from '#shared/types/content'
 import type { IconName } from '~/components/Icon.vue'
 
@@ -8,6 +9,7 @@ const route = useRoute()
 const { lang, localePath, t } = useLocale()
 
 const id = computed(() => String(route.params.id))
+const project = computed(() => getProject(id.value))
 const tour = computed(() => getTour(id.value))
 
 // One URL for every listing. Rentals keep the layout they were built for, fed
@@ -309,11 +311,12 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- 360° TOUR -->
-      <section v-if="tour" class="pad-sec" style="max-width:1100px;margin:0 auto;padding:0 26px 40px" aria-labelledby="tour-title">
+      <section v-if="project || tour" class="pad-sec" style="max-width:1100px;margin:0 auto;padding:0 26px 40px" aria-labelledby="tour-title">
         <h2 id="tour-title" style="font-family:var(--font-display);font-weight:800;font-size:26px;margin:0 0 14px;color:var(--color-ink)">
-          {{ lang === 'en' ? 'Virtual 360° tour' : 'Tour virtual 360°' }}
+          {{ project?.type === 'multi' ? (lang === 'en' ? 'Choose your home' : 'Elige tu casa') : (lang === 'en' ? 'Virtual 360° tour' : 'Tour virtual 360°') }}
         </h2>
-        <PanoramaTour :tour="tour" :title="t(stay.name)" />
+        <ProjectViewer v-if="project" :project="project" />
+        <PanoramaTour v-else-if="tour" :tour="tour" :title="t(stay.name)" />
       </section>
 
       <!-- CONTENT -->
