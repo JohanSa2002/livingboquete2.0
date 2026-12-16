@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { AMEN_LABELS } from '#shared/utils/constants'
+import { getTour } from '#shared/tours'
 import type { LandListing, Listing, ListingSummary, Rental, RentListing, SaleListing } from '#shared/types/content'
 import type { IconName } from '~/components/Icon.vue'
 
@@ -7,6 +8,7 @@ const route = useRoute()
 const { lang, localePath, t } = useLocale()
 
 const id = computed(() => String(route.params.id))
+const tour = computed(() => getTour(id.value))
 
 // One URL for every listing. Rentals keep the layout they were built for, fed
 // an adapted shape (`contact` → `host`); homes for sale and land render
@@ -305,6 +307,14 @@ onBeforeUnmount(() => {
         <button aria-label="Cerrar" style="position:absolute;top:20px;right:24px;background:transparent;border:none;color:#fff;font-size:32px;cursor:pointer;line-height:1" @click="lightboxSrc = null">&times;</button>
         <img :src="lightboxSrc" :alt="stay.name.es" style="max-width:90vw;max-height:90vh;object-fit:contain;border-radius:12px">
       </div>
+
+      <!-- 360° TOUR -->
+      <section v-if="tour" class="pad-sec" style="max-width:1100px;margin:0 auto;padding:0 26px 40px" aria-labelledby="tour-title">
+        <h2 id="tour-title" style="font-family:var(--font-display);font-weight:800;font-size:26px;margin:0 0 14px;color:var(--color-ink)">
+          {{ lang === 'en' ? 'Virtual 360° tour' : 'Tour virtual 360°' }}
+        </h2>
+        <PanoramaTour :tour="tour" :title="t(stay.name)" />
+      </section>
 
       <!-- CONTENT -->
       <section class="pad-sec" style="max-width:1100px;margin:0 auto;padding:0 26px 40px">
