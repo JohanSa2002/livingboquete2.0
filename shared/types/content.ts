@@ -50,6 +50,7 @@ export interface Review {
 
 export interface Rental {
   id: string
+  approxLocation?: boolean
   type: 'casa' | 'habitacion' | 'apto'
   price: number
   guests: number
@@ -112,8 +113,8 @@ interface ListingBase {
   loc: Bilingual
   lat: number
   lng: number
-  // Owner prefers not to publish the exact spot: the map draws a ~300 m area
-  // around lat/lng instead of a precise pin.
+  // Owner prefers not to publish the exact spot: the public API replaces
+  // lat/lng with a stored point nearby and the map draws a ~300 m area there.
   approxLocation?: boolean
   // Rent: USD per month. Sale and land: total asking price in USD.
   price: number

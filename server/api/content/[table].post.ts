@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
   if (getQuery(event).create) {
     const { error } = await getSupabase()
       .from(table)
-      .insert({ id: body.id, data: body })
+      .insert({ id: body.id, data: table === 'listings' ? withPublicPoint(body) : body })
     if (error) {
       const duplicate = error.code === '23505'
       const message = duplicate ? `Ya existe un elemento con el ID "${body.id}". Usa otro ID o edita el existente.` : error.message
@@ -32,7 +32,9 @@ export default defineEventHandler(async (event) => {
     .eq('id', body.id)
     .maybeSingle()
 
-  const mergedData = { ...((existing?.data as object) ?? {}), ...body }
+  const stored = (existing?.data ?? {}) as Record<string, unknown>
+  const merged = { ...stored, ...body }
+  const mergedData = table === 'listings' ? withPublicPoint(merged, stored.publicPoint) : merged
   const { error } = await getSupabase()
     .from(table)
     .upsert({ id: body.id, data: mergedData, updated_at: new Date().toISOString() })

@@ -7,6 +7,7 @@
 import 'dotenv/config'
 import { createClient } from '@supabase/supabase-js'
 import type { LandListing, Listing, RentListing, SaleListing } from '../shared/types/content'
+import { withPublicPoint } from '../server/utils/publicLocation'
 
 const SUPABASE_URL = process.env.SUPABASE_URL
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -279,7 +280,7 @@ const listings: Listing[] = [
 async function main() {
   const { error } = await supabase
     .from('listings')
-    .upsert(listings.map(l => ({ id: l.id, data: l })))
+    .upsert(listings.map(l => ({ id: l.id, data: withPublicPoint(l) })))
   if (error) throw new Error(`listings: ${error.message}`)
 
   const count = (k: string) => listings.filter(l => l.kind === k).length

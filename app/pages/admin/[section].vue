@@ -122,7 +122,8 @@ function numberField(key: string) {
 // Sensible starting values per kind, so a new listing is valid-shaped from the
 // first save even if optional fields are left untouched.
 const KIND_DEFAULTS: Record<ListingKind, Record<string, unknown>> = {
-  rent: { type: 'casa', minMonths: 1, availableFrom: '', rating: 0, reviews: 0, reviewsList: [] },
+  // Someone's home: the exact spot is only published if the admin says so.
+  rent: { approxLocation: true, type: 'casa', minMonths: 1, availableFrom: '', rating: 0, reviews: 0, reviewsList: [] },
   sale: { type: 'casa', title: 'titulo' },
   land: { title: 'titulo', topography: 'plano', water: true, power: true, road: 'asfalto' },
 }

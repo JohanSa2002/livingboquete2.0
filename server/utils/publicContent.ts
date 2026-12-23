@@ -15,6 +15,19 @@ interface ReadOpts {
 const CACHE_NAME = 'public-content'
 const MAX_AGE = 60
 
+// What a row may show the public. Every public read goes through here, single
+// items included.
+function toPublic(table: ContentTable, data: any) {
+  if (table === 'listings') return toPublicListing(data)
+  // Superseded by `listings` and no longer rendered; its rows predate
+  // `approxLocation`, so the coordinates are left out altogether.
+  if (table === 'rentals') {
+    const { lat: _lat, lng: _lng, ...rest } = data
+    return rest
+  }
+  return data
+}
+
 async function readFromSupabase(table: ContentTable, { id, exclude, limit }: ReadOpts) {
   if (id) {
     const { data: row, error } = await getSupabase()
@@ -24,7 +37,7 @@ async function readFromSupabase(table: ContentTable, { id, exclude, limit }: Rea
       .maybeSingle()
 
     if (error) throw createError({ statusCode: 500, statusMessage: error.message, data: { error: error.message } })
-    return row?.data ?? null
+    return row ? toPublic(table, row.data) : null
   }
 
   // posts read newest-first; every other section keeps its insertion order so
@@ -42,7 +55,7 @@ async function readFromSupabase(table: ContentTable, { id, exclude, limit }: Rea
   const { data: rows, error } = await query
   if (error) throw createError({ statusCode: 500, statusMessage: error.message, data: { error: error.message } })
 
-  const list = (rows ?? []).map((r: any) => r.data)
+  const list = (rows ?? []).map((r: any) => toPublic(table, r.data))
 
   // Listings only ever render the card fields; the article body is the bulk
   // of a post and it's fetched on its own (by id) when the article opens.

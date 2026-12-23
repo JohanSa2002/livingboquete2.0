@@ -59,7 +59,7 @@ server/
   routes/                sitemap.xml
   utils/                 supabase, adminAuth, publicContent, email, leadNotify
 shared/                  Tipos, i18n, constantes, helpers de listings y esquemas del CMS
-supabase/migrations/     0001 init · 0002/0003 tipos de lead · 0004 listings
+supabase/migrations/     0001 init · 0002/0003 tipos de lead · 0004 listings · 0005 punto público
 scripts/                 seeds, setup de storage, copia nube→local, imágenes del hero
 .archive/                Código de la fase /alquiler, retirado al pasar a /propiedades
 ```
@@ -71,6 +71,8 @@ scripts/                 seeds, setup de storage, copia nube→local, imágenes 
   arma desde `shared/utils/adminSchemas.ts`.
 - `listings` es una unión discriminada por `kind` (`rent` | `sale` | `land`). `kind` también es
   una columna generada e indexada.
+- Con `approxLocation`, la API pública sustituye `lat`/`lng` por `publicPoint`, un punto al azar a
+  120–280 m que se guarda una sola vez. El exacto solo lo ve el panel.
 - `leads` tiene un discriminador `type`: `guide` (home), `propietario`, `alquiler` y `visita`.
 - RLS está activo **sin políticas**: solo la service_role (en el servidor) lee o escribe.
 

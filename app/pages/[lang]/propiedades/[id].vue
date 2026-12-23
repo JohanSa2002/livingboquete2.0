@@ -154,7 +154,7 @@ useHead(() => {
           'addressRegion': 'Chiriquí',
           'addressCountry': 'PA',
         },
-        'geo': { '@type': 'GeoCoordinates', 'latitude': s.lat, 'longitude': s.lng },
+        ...(s.approxLocation ? {} : { geo: { '@type': 'GeoCoordinates', 'latitude': s.lat, 'longitude': s.lng } }),
         'numberOfRooms': s.beds,
         'numberOfBathroomsTotal': s.baths,
         'occupancy': { '@type': 'QuantitativeValue', 'maxValue': s.guests },
@@ -385,8 +385,13 @@ onBeforeUnmount(() => {
                 {{ lang === 'en' ? 'Location' : 'Ubicación' }}
               </h3>
               <ClientOnly>
-                <PropertyMap :lat="stay.lat" :lng="stay.lng" :name="stay.name.es" />
+                <PropertyMap :lat="stay.lat" :lng="stay.lng" :name="stay.name.es" :approx="stay.approxLocation" />
               </ClientOnly>
+              <p v-if="stay.approxLocation" style="margin:10px 0 0;font-size:13.5px;color:var(--color-ink-soft)">
+                {{ lang === 'en'
+                  ? 'Approximate location (~300 m). The exact address is shared when the visit is confirmed.'
+                  : 'Ubicación aproximada (~300 m). La dirección exacta se comparte al confirmar la visita.' }}
+              </p>
             </div>
 
             <!-- Reviews -->

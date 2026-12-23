@@ -160,7 +160,7 @@ export const SCHEMAS: Record<string, FieldDef[]> = {
     { key: 'zone', label: 'Zona', type: 'select', group: 'Ubicación', required: true, options: BOQUETE_ZONES.map(z => [z.id, z.name] as [string, string]) },
     { key: 'loc', label: 'Ubicación visible', type: 'bilingual', group: 'Ubicación', hint: 'Texto que ve el público, ej: Volcancito, Boquete' },
     { key: 'lat', label: 'Punto en el mapa', type: 'location', group: 'Ubicación', required: true, hint: 'Haz clic en el mapa o arrastra el pin. También puedes pegar coordenadas de Google Maps (clic derecho → copiar).' },
-    { key: 'approxLocation', label: 'Mostrar ubicación aproximada', type: 'boolean', group: 'Ubicación', hint: 'Sí = el mapa público muestra un área de ~300 m en lugar del punto exacto.' },
+    { key: 'approxLocation', label: 'Mostrar ubicación aproximada', type: 'boolean', group: 'Ubicación', hint: 'Sí = el mapa público muestra un área de ~300 m desplazada al azar; el punto exacto solo se ve en este panel.' },
 
     // --- Precio
     { key: 'price', label: 'Precio mensual (US$)', type: 'number', group: 'Precio', kinds: ['rent'], required: true },
