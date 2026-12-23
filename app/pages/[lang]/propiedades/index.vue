@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ComponentPublicInstance } from 'vue'
 import type { ListingKind, ListingSummary } from '#shared/types/content'
-import type { Bbox } from '~/composables/useListingFilters'
+import type { Bbox, MapView } from '~/composables/useListingFilters'
 import { mainMapData } from '#shared/map'
 import { BOQUETE_ZONES } from '#shared/utils/constants'
 import { LISTING_KINDS, PRICE_STEPS, SATELLITE_TILE_ORIGIN } from '#shared/utils/listings'
@@ -66,6 +66,7 @@ function setCardEl(id: string, el: Element | ComponentPublicInstance | null) {
   else cardEls.delete(id)
 }
 
+// "Ver en el mapa" on a card.
 function selectFromList(id: string) {
   residentialId.value = null
   selectedId.value = selectedId.value === id ? null : id
@@ -179,6 +180,33 @@ function onDragEnd(e: PointerEvent) {
   sheet.value = states.reduce((best, s) => (Math.abs(restingOffset(s) - y) < Math.abs(restingOffset(best) - y) ? s : best), 'half')
 }
 
+// --- Coming back from a listing -------------------------------------------------
+// The filters live in the URL; the rest of what the visitor had in front of them
+// (list scroll, map position, searched area) is kept here and put back when they
+// return through history.
+interface ExplorerView { path: string; scroll: number; sheet: SheetState; bbox: Bbox | null; map: MapView | null }
+const lastView = useState<ExplorerView | null>('explorer-view', () => null)
+const scrollEl = ref<HTMLElement | null>(null)
+const mapRef = ref<{ getView: () => MapView | null } | null>(null)
+const withoutSel = (path: string) => path.replace(/([?&])sel=[^&]*&?/, '$1').replace(/[?&]$/, '')
+const restored = import.meta.client && router.options.history.state.forward && lastView.value?.path === withoutSel(route.fullPath)
+  ? lastView.value
+  : null
+if (restored) {
+  bbox.value = restored.bbox
+  sheet.value = restored.sheet
+}
+onMounted(() => { if (restored && scrollEl.value) scrollEl.value.scrollTop = restored.scroll })
+onBeforeRouteLeave(() => {
+  lastView.value = {
+    path: withoutSel(route.fullPath),
+    scroll: scrollEl.value?.scrollTop ?? 0,
+    sheet: sheet.value,
+    bbox: bbox.value,
+    map: mapRef.value?.getView() ?? null,
+  }
+})
+
 let mq: MediaQueryList | null = null
 const syncMq = () => { isMobile.value = !!mq?.matches }
 onMounted(() => {
@@ -192,6 +220,16 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
 })
 
+// On phones the kinds scroll sideways: keep the chosen one in sight.
+const kindsEl = ref<HTMLElement | null>(null)
+function revealKind() {
+  const el = kindsEl.value
+  const active = el?.querySelector<HTMLElement>('.is-active')
+  if (el && active) el.scrollLeft = active.offsetLeft - (el.clientWidth - active.offsetWidth) / 2
+}
+onMounted(revealKind)
+watch(kind, revealKind, { flush: 'post' })
+
 // --- Labels -------------------------------------------------------------------
 const kindTabs = computed(() => [
   { value: 'all' as const, label: lang.value === 'en' ? 'All' : 'Todas', color: '' },
@@ -201,6 +239,24 @@ const kindTabs = computed(() => [
 const priceOptions = computed(() => (kind.value === 'all' ? [] : PRICE_STEPS[kind.value as ListingKind]))
 const fmtMoney = (v: number) => (v >= 1000 && kind.value !== 'rent' ? `$${Math.round(v / 1000)}k` : `$${v.toLocaleString('en-US')}`)
 const showBeds = computed(() => kind.value === 'rent' || kind.value === 'sale')
+
+const priceLabel = (p: number) => `${lang.value === 'en' ? 'Up to' : 'Hasta'} ${fmtMoney(p)}${kind.value === 'rent' ? (lang.value === 'en' ? '/mo' : '/mes') : ''}`
+
+// What is narrowing the list right now, each removable on its own.
+const applied = computed(() => {
+  const en = lang.value === 'en'
+  const chips: { key: string; label: string; clear: () => void }[] = []
+  if (zone.value) chips.push({ key: 'zone', label: BOQUETE_ZONES.find(z => z.id === zone.value)?.name ?? zone.value, clear: () => { zone.value = '' } })
+  if (maxPrice.value) chips.push({ key: 'price', label: priceLabel(maxPrice.value), clear: () => { maxPrice.value = 0 } })
+  if (minBeds.value) chips.push({ key: 'beds', label: `${minBeds.value}+ ${en ? 'beds' : 'rec.'}`, clear: () => { minBeds.value = 0 } })
+  if (bbox.value) chips.push({ key: 'area', label: en ? 'Map area' : 'Zona del mapa', clear: clearArea })
+  return chips
+})
+const filtersOpen = ref(false)
+function clearAll() {
+  reset()
+  fitKey.value++
+}
 
 const resultsLabel = computed(() => {
   const n = results.value.length
@@ -213,15 +269,14 @@ const resultsLabel = computed(() => {
   <div class="explorer" data-no-reveal>
     <!-- Toolbar: kind tabs double as the map legend -->
     <div class="ex-toolbar">
-      <div class="ex-kinds" role="tablist" :aria-label="lang === 'en' ? 'Property type' : 'Tipo de propiedad'">
+      <div ref="kindsEl" class="ex-kinds" role="group" :aria-label="lang === 'en' ? 'Property type' : 'Tipo de propiedad'">
         <button
           v-for="k in kindTabs"
           :key="k.value"
           type="button"
-          role="tab"
           class="ex-kind"
           :class="{ 'is-active': kind === k.value }"
-          :aria-selected="kind === k.value"
+          :aria-pressed="kind === k.value"
           :style="k.color ? `--kc:${k.color}` : ''"
           @click="kind = k.value"
         >
@@ -231,37 +286,36 @@ const resultsLabel = computed(() => {
         </button>
       </div>
 
+      <button type="button" class="ex-more" aria-haspopup="dialog" @click="filtersOpen = true">
+        <Icon name="sliders" :size="17" />
+        {{ lang === 'en' ? 'Filters' : 'Filtros' }}
+        <span v-if="applied.length" class="ex-more-count">{{ applied.length }}</span>
+      </button>
+
       <div class="ex-filters">
         <label class="ex-select">
           <span class="sr-only">{{ lang === 'en' ? 'Zone' : 'Zona' }}</span>
-          <select v-model="zone">
+          <select v-model="zone" :class="{ 'is-set': zone }">
             <option value="">{{ lang === 'en' ? 'All zones' : 'Todas las zonas' }}</option>
             <option v-for="z in BOQUETE_ZONES" :key="z.id" :value="z.id">{{ z.name }}</option>
           </select>
         </label>
         <label v-if="priceOptions.length" class="ex-select">
           <span class="sr-only">{{ lang === 'en' ? 'Max price' : 'Precio máximo' }}</span>
-          <select v-model.number="maxPrice">
+          <select v-model.number="maxPrice" :class="{ 'is-set': maxPrice }">
             <option :value="0">{{ lang === 'en' ? 'Any price' : 'Cualquier precio' }}</option>
             <option v-for="p in priceOptions" :key="p" :value="p">
-              {{ lang === 'en' ? 'Up to' : 'Hasta' }} {{ fmtMoney(p) }}{{ kind === 'rent' ? (lang === 'en' ? '/mo' : '/mes') : '' }}
+              {{ priceLabel(p) }}
             </option>
           </select>
         </label>
         <label v-if="showBeds" class="ex-select">
           <span class="sr-only">{{ lang === 'en' ? 'Bedrooms' : 'Recámaras' }}</span>
-          <select v-model.number="minBeds">
+          <select v-model.number="minBeds" :class="{ 'is-set': minBeds }">
             <option :value="0">{{ lang === 'en' ? 'Bedrooms' : 'Recámaras' }}</option>
             <option v-for="b in [1, 2, 3, 4]" :key="b" :value="b">{{ b }}+ {{ lang === 'en' ? 'beds' : 'rec.' }}</option>
           </select>
         </label>
-        <button v-if="bbox" type="button" class="ex-chip" @click="clearArea">
-          {{ lang === 'en' ? 'Map area' : 'Zona del mapa' }}
-          <Icon name="close" :size="13" />
-        </button>
-        <button v-if="hasFilters" type="button" class="ex-clear" @click="reset(); fitKey++">
-          {{ lang === 'en' ? 'Clear' : 'Limpiar' }}
-        </button>
       </div>
     </div>
 
@@ -276,7 +330,7 @@ const resultsLabel = computed(() => {
           @pointercancel="onDragEnd"
         >
           <span class="ex-handle" aria-hidden="true" />
-          <h1 class="ex-count">{{ resultsLabel }}</h1>
+          <h1 class="ex-count" aria-live="polite">{{ resultsLabel }}</h1>
           <label class="ex-sort" @pointerdown.stop>
             <span class="sr-only">{{ lang === 'en' ? 'Sort by' : 'Ordenar por' }}</span>
             <select v-model="sort">
@@ -288,7 +342,15 @@ const resultsLabel = computed(() => {
           </label>
         </div>
 
-        <div class="ex-scroll" data-lenis-prevent>
+        <div v-if="applied.length" class="ex-applied" role="group" :aria-label="lang === 'en' ? 'Applied filters' : 'Filtros aplicados'">
+          <button v-for="c in applied" :key="c.key" type="button" class="ex-chip" :aria-label="`${lang === 'en' ? 'Remove' : 'Quitar'}: ${c.label}`" @click="c.clear()">
+            {{ c.label }}
+            <Icon name="close" :size="14" />
+          </button>
+          <button type="button" class="ex-clear" @click="clearAll">{{ lang === 'en' ? 'Clear all' : 'Limpiar todo' }}</button>
+        </div>
+
+        <div ref="scrollEl" class="ex-scroll" data-lenis-prevent>
           <div v-if="results.length" class="ex-cards">
             <ListingCard
               v-for="l in results"
@@ -296,6 +358,7 @@ const resultsLabel = computed(() => {
               :ref="el => setCardEl(l.id, el)"
               :listing="l"
               :active="l.id === selectedId"
+              mappable
               @select="selectFromList(l.id)"
               @hover="on => hoveredId = on ? l.id : (hoveredId === l.id ? null : hoveredId)"
             />
@@ -303,7 +366,7 @@ const resultsLabel = computed(() => {
           <div v-else class="ex-empty">
             <p class="ex-empty-title">{{ lang === 'en' ? 'Nothing matches these filters' : 'No hay propiedades con estos filtros' }}</p>
             <p>{{ lang === 'en' ? 'Try another zone or a higher price.' : 'Prueba otra zona o un precio más alto.' }}</p>
-            <button type="button" class="ex-clear ex-clear--solid" @click="reset(); fitKey++">
+            <button type="button" class="ex-clear ex-clear--solid" @click="clearAll">
               {{ lang === 'en' ? 'Clear filters' : 'Limpiar filtros' }}
             </button>
           </div>
@@ -313,6 +376,8 @@ const resultsLabel = computed(() => {
       <div class="ex-map">
         <ClientOnly>
           <ListingMap
+            ref="mapRef"
+            :initial-view="restored?.map"
             :listings="results"
             :selected-id="selectedId"
             :hovered-id="hoveredId"
@@ -346,6 +411,20 @@ const resultsLabel = computed(() => {
       </div>
     </div>
 
+    <ListingFilterDialog
+      v-if="filtersOpen"
+      v-model:zone="zone"
+      v-model:max-price="maxPrice"
+      v-model:min-beds="minBeds"
+      :kind="kind"
+      :prices="priceOptions.map(p => ({ value: p, label: priceLabel(p) }))"
+      :show-beds="showBeds"
+      :results-label="resultsLabel"
+      :can-reset="hasFilters"
+      @close="filtersOpen = false"
+      @reset="clearAll"
+    />
+
     <ClientOnly>
       <PanoramaDialog
         v-if="openTour"
@@ -371,7 +450,9 @@ const resultsLabel = computed(() => {
   height: calc(100dvh - 82px);
   min-height: 560px;
   border-top: 1px solid var(--color-border-soft);
+  -webkit-tap-highlight-color: transparent;
 }
+.explorer button, .explorer select { touch-action: manipulation; }
 
 /* --- Toolbar --- */
 .ex-toolbar {
@@ -391,7 +472,8 @@ const resultsLabel = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 8px 14px;
+  min-height: 42px;
+  padding: 0 15px;
   border-radius: 999px;
   border: 1px solid var(--color-border);
   background: var(--color-white);
@@ -403,16 +485,20 @@ const resultsLabel = computed(() => {
   white-space: nowrap;
   transition: background-color .15s ease, border-color .15s ease, color .15s ease;
 }
-.ex-kind:hover { border-color: var(--kc, var(--color-ink)); }
+@media (hover: hover) and (pointer: fine) {
+  .ex-kind:hover { border-color: var(--kc, var(--color-ink)); }
+}
+.ex-kind:active, .ex-more:active, .ex-chip:active { transform: scale(.97); }
 .ex-kind.is-active { background: var(--kc, var(--color-ink)); border-color: var(--kc, var(--color-ink)); color: var(--color-white); }
 .ex-kind.is-active .ex-kind-dot { background: var(--color-white); }
 .ex-kind:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
 .ex-kind-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--kc); flex: none; }
-.ex-kind-count { font-size: 12px; font-weight: 700; opacity: .7; }
+.ex-kind-count { font-size: 13px; font-weight: 700; opacity: .8; }
 
 .ex-select select, .ex-sort select {
   appearance: none;
-  padding: 8px 32px 8px 14px;
+  min-height: 42px;
+  padding: 0 34px 0 15px;
   border-radius: 999px;
   border: 1px solid var(--color-border);
   background: var(--color-white) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23251D14' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;
@@ -423,15 +509,35 @@ const resultsLabel = computed(() => {
   cursor: pointer;
 }
 .ex-select select:focus-visible, .ex-sort select:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.ex-select select.is-set { border-color: var(--color-forest); box-shadow: inset 0 0 0 1px var(--color-forest); }
+.ex-more {
+  display: none;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  min-height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--color-ink);
+  border-radius: 999px;
+  background: var(--color-ink);
+  color: var(--color-sand);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ex-more-count { display: grid; place-items: center; min-width: 20px; height: 20px; border-radius: 999px; background: var(--color-gold-light); color: var(--color-ink); font-size: 12.5px; }
+.ex-applied { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 0 20px 10px; }
 .ex-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 12px;
+  min-height: 34px;
+  padding: 0 11px 0 13px;
   border-radius: 999px;
-  border: 1px solid var(--color-ink);
-  background: var(--color-ink);
-  color: var(--color-sand);
+  border: 1px solid rgba(47, 82, 51, .3);
+  background: rgba(47, 82, 51, .1);
+  color: var(--color-forest-dark);
   font: inherit;
   font-size: 13.5px;
   font-weight: 600;
@@ -483,13 +589,16 @@ const resultsLabel = computed(() => {
 .ex-handle { display: none; }
 .ex-count {
   margin: 0;
+  flex: none;
+  white-space: nowrap;
   font-family: var(--font-display);
   font-weight: 800;
   font-size: 18px;
   letter-spacing: -.01em;
   color: var(--color-ink);
 }
-.ex-sort select { font-size: 13px; padding: 7px 30px 7px 12px; }
+.ex-sort { min-width: 0; }
+.ex-sort select { width: 100%; text-overflow: ellipsis; font-size: 13.5px; min-height: 40px; }
 .ex-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 24px; }
 .ex-cards { display: flex; flex-direction: column; gap: 10px; }
 .ex-empty { padding: 32px 4px; text-align: center; color: var(--color-ink-soft); font-size: 14.5px; }
@@ -531,15 +640,25 @@ const resultsLabel = computed(() => {
 
 /* --- Mobile: map fills the screen, results become a bottom sheet --- */
 @media (max-width: 880px) {
-  .ex-toolbar {
+  .ex-toolbar { flex-wrap: nowrap; gap: 10px; padding: 10px 16px 10px 0; }
+  .ex-kinds {
+    flex: 1;
     flex-wrap: nowrap;
+    min-width: 0;
+    padding: 3px 24px 3px 16px;
+    margin: -3px 0;
+    position: relative;
     overflow-x: auto;
-    padding: 10px 16px;
     scrollbar-width: none;
+    /* Fades out where it scrolls, so the cut reads as "there is more". */
+    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
   }
-  .ex-toolbar::-webkit-scrollbar { display: none; }
-  .ex-kinds, .ex-filters { flex-wrap: nowrap; }
-  .ex-kind, .ex-select select { font-size: 13.5px; }
+  .ex-kinds::-webkit-scrollbar { display: none; }
+  .ex-filters { display: none; }
+  .ex-more { display: inline-flex; }
+  .ex-applied { padding: 0 16px 10px; }
+  /* Under 16px iOS zooms the page when the select is focused. */
+  .ex-sort select { font-size: 16px; }
 
   .ex-body { display: block; overflow: hidden; }
   .ex-map { position: absolute; inset: 0; }

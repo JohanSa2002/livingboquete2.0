@@ -33,8 +33,6 @@ const purchase = computed(() =>
 // Similar listings: same zone first, then overlapping amenities/type — best
 // effort with the catalog we actually have, not a real recommendation engine.
 const { data: otherListings } = await useContentList('listings', { exclude: id })
-const others = computed(() => (otherListings.value ?? []).map(asRental).filter((r): r is Rental => !!r))
-
 // Same kind, same zone first, newest catalogue order otherwise.
 const purchaseSimilar = computed(() => {
   const cur = purchase.value
@@ -48,17 +46,15 @@ const purchaseSimilar = computed(() => {
 const SIMILAR = computed(() => {
   const s = stay.value
   if (!s) return []
-  const score = (other: Rental) => {
+  const rentals = (otherListings.value ?? []).filter(o => o.kind === 'rent')
+  const score = (other: typeof rentals[number]) => {
     let n = 0
     if (other.loc?.es === s.loc?.es) n += 3
     if (other.type === s.type) n += 1
     n += (other.amen ?? []).filter(a => s.amen.includes(a)).length
     return n
   }
-  return [...(others.value ?? [])]
-    .map(r => ({ ...r, __score: score(r) }))
-    .sort((a, b) => b.__score - a.__score)
-    .slice(0, 4)
+  return rentals.sort((a, b) => score(b) - score(a)).slice(0, 4)
 })
 
 // Same stroke-icon set used on the explorer's cards.
@@ -87,7 +83,7 @@ const verifiedDateFmt = computed(() => {
 const galleryImages = computed(() => {
   const s = stay.value
   if (!s) return []
-  return [s.img, ...(Array.isArray((s as any).images) ? (s as any).images : [])]
+  return [s.img, ...((listing.value as RentListing).images ?? [])]
     .filter((image): image is string => typeof image === 'string' && image.length > 0)
     .filter((image, index, images) => images.indexOf(image) === index)
 })
@@ -167,16 +163,20 @@ useHead(() => {
   }
 })
 
-// --- Photo lightbox --------------------------------------------------------
-const lightboxSrc = ref<string | null>(null)
-
-function openLightbox(src: string) {
-  lightboxSrc.value = src
-}
-
-function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') lightboxSrc.value = null
-}
+const usd = (v: number) => `$${Math.round(v).toLocaleString('en-US')}`
+const en = computed(() => lang.value === 'en')
+const figures = computed(() => {
+  const s = stay.value
+  if (!s) return []
+  return [
+    { label: en.value ? 'Monthly rent' : 'Renta mensual', value: usd(s.price) },
+    { label: en.value ? 'Bedrooms' : 'Recámaras', value: String(s.beds) },
+    { label: en.value ? 'Bathrooms' : 'Baños', value: String(s.baths) },
+    ...(s.sqmBuilt > 0 ? [{ label: en.value ? 'Built' : 'Construcción', value: `${s.sqmBuilt} m²` }] : []),
+    { label: en.value ? 'Minimum stay' : 'Estadía mínima', value: en.value ? `${s.minMonths} ${s.minMonths === 1 ? 'month' : 'months'}` : `${s.minMonths} ${s.minMonths === 1 ? 'mes' : 'meses'}` },
+  ]
+})
+const card = ref<HTMLElement | null>(null)
 
 // --- Request modal ---------------------------------------------------------
 const requestModal = ref<{ openModal: () => void } | null>(null)
@@ -195,14 +195,12 @@ function updateRentalBgVisibility() {
 }
 
 onMounted(() => {
-  document.addEventListener('keydown', onKeydown)
   window.addEventListener('scroll', updateRentalBgVisibility, { passive: true })
   window.addEventListener('resize', updateRentalBgVisibility)
   updateRentalBgVisibility()
 })
 
 onBeforeUnmount(() => {
-  document.removeEventListener('keydown', onKeydown)
   window.removeEventListener('scroll', updateRentalBgVisibility)
   window.removeEventListener('resize', updateRentalBgVisibility)
 })
@@ -218,9 +216,7 @@ onBeforeUnmount(() => {
     <div class="rental-bg-content">
       <!-- GALLERY HERO -->
       <section class="pad-sec" style="max-width:1100px;margin:0 auto;padding:54px 26px 0">
-        <NuxtLink :to="`${localePath('/propiedades')}?tipo=alquiler`" style="display:inline-flex;align-items:center;gap:7px;color:var(--color-terracotta);font-weight:700;font-size:14px;text-decoration:none;margin-bottom:18px">
-          ← {{ lang === 'en' ? 'All rentals' : 'Todos los alquileres' }}
-        </NuxtLink>
+        <BackButton :to="`${localePath('/propiedades')}?tipo=alquiler`" />
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
           <h1 style="font-family:var(--font-display);font-weight:800;font-size:clamp(32px,4.6vw,52px);line-height:1.02;letter-spacing:-.02em;margin:0;color:var(--color-ink)">
             {{ t(stay.name) }}
@@ -260,55 +256,16 @@ onBeforeUnmount(() => {
           <span>{{ t(stay.loc) }}</span>
         </div>
         <div style="display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;margin-bottom:24px;font-size:15px;color:var(--color-ink-soft)">
-          <span style="display:flex;align-items:center;gap:6px"><Icon name="users" :size="16" />{{ stay.guests }} {{ lang === 'en' ? 'guests' : 'huéspedes' }}</span>
-          <span style="display:flex;align-items:center;gap:6px"><Icon name="bed" :size="16" />{{ stay.beds }} {{ lang === 'en' ? 'bedrooms' : 'habitaciones' }}</span>
-          <span style="display:flex;align-items:center;gap:6px"><Icon name="bath" :size="16" />{{ stay.baths }} {{ lang === 'en' ? 'bathrooms' : 'baños' }}</span>
-          <span v-if="stay.parking > 0" style="display:flex;align-items:center;gap:6px"><Icon name="car" :size="16" />{{ stay.parking }} {{ lang === 'en' ? 'parking' : 'parqueos' }}</span>
+          <span style="display:flex;align-items:center;gap:6px"><Icon name="users" :size="16" />{{ stay.guests }} {{ lang === 'en' ? (stay.guests === 1 ? 'guest' : 'guests') : (stay.guests === 1 ? 'huésped' : 'huéspedes') }}</span>
+          <span v-if="stay.parking > 0" style="display:flex;align-items:center;gap:6px"><Icon name="car" :size="16" />{{ stay.parking }} {{ lang === 'en' ? 'parking' : (stay.parking === 1 ? 'parqueo' : 'parqueos') }}</span>
           <!-- Measured on the verification visit — shown only when the host/team recorded it. -->
           <span v-if="stay.wifiMbps" style="display:flex;align-items:center;gap:6px;color:var(--color-forest);font-weight:700"><Icon name="wifi" :size="16" />{{ stay.wifiMbps }} Mbps {{ lang === 'en' ? 'measured' : 'medidos' }}</span>
           <span v-if="stay.workspace" style="display:flex;align-items:center;gap:6px;color:var(--color-forest);font-weight:700"><Icon name="laptop" :size="16" />{{ lang === 'en' ? 'Real workspace' : 'Espacio de trabajo real' }}</span>
         </div>
 
-        <!-- Video + photo grid -->
-        <!-- Without a video the photos take the full width instead of sitting
-             next to an empty "no video" box. -->
-        <div class="media-split" :style="`display:grid;grid-template-columns:${stay.video ? '1fr 1fr' : '1fr'};gap:12px;margin-bottom:40px`">
-          <div v-if="stay.video" class="video-box" style="border-radius:20px;overflow:hidden;aspect-ratio:16/9">
-            <YouTubeFacade :url="stay.video" :title="stay.name.es" />
-          </div>
-          <div
-            class="gallery-grid"
-            :style="`display:grid;grid-template-columns:${galleryImages.length > 1 ? '1.6fr 1fr 1fr' : '1fr'};grid-template-rows:1fr 1fr;gap:12px;aspect-ratio:${stay.video ? '16/9' : '21/9'};border-radius:20px;overflow:hidden`"
-          >
-            <div v-if="!galleryImages.length" style="grid-row:1/3;position:relative">
-              <BlogPostArt :seed="stay.id" color="#2F5233" size="lg" />
-            </div>
-            <button v-else type="button" class="gallery-cell" style="grid-row:1/3;position:relative" @click="openLightbox(stay.img)">
-              <NuxtImg :src="stay.img" :width="900" :height="620" densities="x1 x2" :alt="stay.name.es" preload fetchpriority="high" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" />
-            </button>
-            <button
-              v-for="image in galleryImages.slice(1, 5)"
-              :key="image"
-              type="button"
-              class="gallery-cell"
-              style="position:relative"
-              @click="openLightbox(image)"
-            >
-              <NuxtImg :src="image" :width="600" :height="400" densities="x1 x2" :alt="stay.name.es" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" loading="lazy" />
-            </button>
-          </div>
-        </div>
+        <ListingGallery :images="galleryImages" :name="t(stay.name)" :seed="stay.id" color="#2F5233" :video="stay.video" />
+        <ListingFigures :items="figures" style="margin-bottom:40px" />
       </section>
-
-      <!-- Photo lightbox -->
-      <div
-        v-if="lightboxSrc"
-        style="position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.9);display:flex;align-items:center;justify-content:center"
-        @click.self="lightboxSrc = null"
-      >
-        <button aria-label="Cerrar" style="position:absolute;top:20px;right:24px;background:transparent;border:none;color:#fff;font-size:32px;cursor:pointer;line-height:1" @click="lightboxSrc = null">&times;</button>
-        <img :src="lightboxSrc" :alt="stay.name.es" style="max-width:90vw;max-height:90vh;object-fit:contain;border-radius:12px">
-      </div>
 
       <!-- 360° TOUR -->
       <section v-if="project || tour" class="pad-sec" style="max-width:1100px;margin:0 auto;padding:0 26px 40px" aria-labelledby="tour-title">
@@ -328,9 +285,9 @@ onBeforeUnmount(() => {
 
             <!-- Amenities -->
             <div style="border-top:1px solid rgba(37,29,20,.12);padding-top:24px;margin-bottom:30px">
-              <h3 style="font-family:var(--font-display);font-weight:700;font-size:21px;margin:0 0 16px;color:var(--color-ink)">
+              <h2 style="font-family:var(--font-display);font-weight:700;font-size:21px;margin:0 0 16px;color:var(--color-ink)">
                 {{ lang === 'en' ? 'What\'s included' : 'Lo que incluye' }}
-              </h3>
+              </h2>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
                 <div v-for="key in stay.amen" :key="key" style="display:flex;align-items:center;gap:10px;font-size:15px;color:var(--color-ink-mid)">
                   <span style="display:flex;align-items:center;justify-content:center;color:var(--color-moss)">
@@ -344,9 +301,9 @@ onBeforeUnmount(() => {
             <!-- House rules: only what we actually have real data for — no
                  fabricated smoking/visitor policy the property hasn't set. -->
             <div style="border-top:1px solid rgba(37,29,20,.12);padding-top:24px;margin-bottom:30px">
-              <h3 style="font-family:var(--font-display);font-weight:700;font-size:21px;margin:0 0 16px;color:var(--color-ink)">
+              <h2 style="font-family:var(--font-display);font-weight:700;font-size:21px;margin:0 0 16px;color:var(--color-ink)">
                 {{ lang === 'en' ? 'House rules' : 'Reglas de la casa' }}
-              </h3>
+              </h2>
               <div style="display:flex;flex-direction:column;gap:10px;font-size:15px;color:var(--color-ink-mid)">
                 <div style="display:flex;align-items:center;gap:10px">
                   <Icon name="paw" :size="17" />
@@ -381,9 +338,9 @@ onBeforeUnmount(() => {
 
             <!-- Map -->
             <div style="border-top:1px solid rgba(37,29,20,.12);padding-top:24px;margin-bottom:30px">
-              <h3 style="font-family:var(--font-display);font-weight:700;font-size:21px;margin:0 0 16px;color:var(--color-ink)">
+              <h2 style="font-family:var(--font-display);font-weight:700;font-size:21px;margin:0 0 16px;color:var(--color-ink)">
                 {{ lang === 'en' ? 'Location' : 'Ubicación' }}
-              </h3>
+              </h2>
               <ClientOnly>
                 <PropertyMap :lat="stay.lat" :lng="stay.lng" :name="stay.name.es" :approx="stay.approxLocation" />
               </ClientOnly>
@@ -396,9 +353,9 @@ onBeforeUnmount(() => {
 
             <!-- Reviews -->
             <div v-if="(stay.reviewsList ?? []).length" style="border-top:1px solid rgba(37,29,20,.12);padding-top:24px">
-              <h3 style="font-family:var(--font-display);font-weight:700;font-size:21px;margin:0 0 18px;color:var(--color-ink)">
+              <h2 style="font-family:var(--font-display);font-weight:700;font-size:21px;margin:0 0 18px;color:var(--color-ink)">
                 {{ lang === 'en' ? 'Reviews' : 'Reseñas' }}
-              </h3>
+              </h2>
               <div style="display:flex;flex-direction:column;gap:18px">
                 <div v-for="(rv, i) in (stay.reviewsList ?? [])" :key="i" style="background:#fff;border:1px solid rgba(37,29,20,.09);border-radius:16px;padding:20px">
                   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
@@ -418,16 +375,35 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- Right: booking card -->
-          <div class="booking-col" style="position:sticky;top:92px">
+          <div ref="card" class="booking-col" style="position:sticky;top:92px">
             <div style="background:#fff;border:1px solid rgba(37,29,20,.1);border-radius:20px;padding:28px;box-shadow:0 12px 30px -22px rgba(37,29,20,.5)">
               <div style="display:flex;align-items:baseline;gap:6px;margin-bottom:10px">
-                <span class="num" style="font-family:var(--font-display);font-weight:800;font-size:28px;color:var(--color-ink)">${{ stay.price }}</span>
+                <span class="num" style="font-family:var(--font-display);font-weight:800;font-size:28px;color:var(--color-ink)">{{ usd(stay.price) }}</span>
                 <span style="font-size:15px;color:var(--color-ink-faint)">/ {{ lang === 'en' ? 'month' : 'mes' }}</span>
               </div>
 
               <div :style="`display:flex;align-items:center;gap:7px;margin-bottom:8px;font-size:14px;font-weight:700;color:${availabilityInfo.isNow ? '#2F7A3D' : '#B9822E'}`">
                 <span style="width:8px;height:8px;border-radius:50%;background:currentColor;flex:none" />
                 {{ t(availabilityInfo.text) }}
+              </div>
+
+              <div style="margin:18px 0 6px">
+                <button type="button" class="btn btn-primary" style="width:100%;margin-bottom:10px" @click="requestModal?.openModal()">
+                  {{ lang === 'en' ? 'Request information' : 'Solicitar información' }}
+                </button>
+                <a
+                  :href="whatsappUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="whatsapp-contact"
+                  :aria-label="`Escribir por WhatsApp a ${stay.host.name} sobre ${stay.name.es}`"
+                >
+                  <Icon name="chat" :size="18" />
+                  {{ lang === 'en' ? 'Ask on WhatsApp' : 'Consultar por WhatsApp' }}
+                </a>
+                <p style="text-align:center;font-size:13px;color:var(--color-ink-faint);margin:0 0 14px">
+                  {{ lang === 'en' ? 'Nothing charged now. No commission.' : 'No se cobra nada ahora. Sin comisión.' }}
+                </p>
               </div>
 
               <NuxtLink :to="localePath('/como-funciona')" style="display:inline-block;margin-bottom:20px;font-size:13px;font-weight:600;color:var(--color-ink-faint);text-decoration:underline;text-underline-offset:2px">
@@ -441,11 +417,11 @@ onBeforeUnmount(() => {
                 <div style="display:flex;flex-direction:column;gap:9px;font-size:14px;color:var(--color-ink-soft)">
                   <div style="display:flex;justify-content:space-between">
                     <span>{{ lang === 'en' ? 'Monthly rent' : 'Renta mensual' }}</span>
-                    <span style="font-weight:700;color:var(--color-ink)">${{ stay.price }}</span>
+                    <span style="font-weight:700;color:var(--color-ink)">{{ usd(stay.price) }}</span>
                   </div>
                   <div v-if="(stay.deposit ?? 0) > 0" style="display:flex;justify-content:space-between">
                     <span>{{ lang === 'en' ? 'Deposit (refundable)' : 'Depósito (reembolsable)' }}</span>
-                    <span style="font-weight:700;color:var(--color-ink)">${{ stay.deposit }}</span>
+                    <span style="font-weight:700;color:var(--color-ink)">{{ usd(stay.deposit ?? 0) }}</span>
                   </div>
                   <div v-if="(stay.utilitiesMin ?? 0) > 0" style="display:flex;justify-content:space-between">
                     <span>{{ lang === 'en' ? 'Estimated utilities' : 'Servicios estimados' }}</span>
@@ -456,7 +432,7 @@ onBeforeUnmount(() => {
                 </div>
                 <div v-if="(stay.deposit ?? 0) > 0" style="display:flex;justify-content:space-between;border-top:1px dashed rgba(37,29,20,.18);margin-top:12px;padding-top:12px;font-size:14.5px">
                   <span style="font-weight:700;color:var(--color-ink)">{{ lang === 'en' ? 'First payment' : 'Primer pago' }}</span>
-                  <span style="font-weight:800;color:var(--color-ink)">${{ firstMonthTotal }}</span>
+                  <span style="font-weight:800;color:var(--color-ink)">{{ usd(firstMonthTotal) }}</span>
                 </div>
                 <p v-if="(stay.utilitiesMin ?? 0) > 0" style="font-size:12px;color:var(--color-ink-faint);margin:10px 0 0;line-height:1.5">
                   {{ lang === 'en'
@@ -484,27 +460,10 @@ onBeforeUnmount(() => {
               </div>
 
               <div style="border-top:1px solid rgba(37,29,20,.12);padding-top:18px">
-                <button type="button" class="btn btn-primary" style="width:100%;justify-content:center;margin-bottom:8px" @click="requestModal?.openModal()">
-                  {{ lang === 'en' ? 'Request information' : 'Solicitar información' }}
-                </button>
-                <p style="text-align:center;font-size:12px;color:var(--color-ink-faint);margin:0 0 18px">
-                  {{ lang === 'en' ? 'Nothing charged now. No commission.' : 'No se cobra nada ahora. Sin comisión.' }}
-                </p>
-
                 <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--color-ink-faint);margin-bottom:10px">
-                  {{ lang === 'en' ? 'Or reach out directly' : 'O contacta directo' }}
+                  {{ lang === 'en' ? 'Contact' : 'Contacto' }}
                 </div>
                 <div style="font-weight:700;font-size:15px;color:var(--color-ink);margin-bottom:10px">{{ stay.host.name }}</div>
-                <a
-                  :href="whatsappUrl"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="whatsapp-contact"
-                  :aria-label="`Escribir por WhatsApp a ${stay.host.name} sobre ${stay.name.es}`"
-                >
-                  <Icon name="phone" :size="18" />
-                  {{ lang === 'en' ? 'Ask on WhatsApp' : 'Consultar por WhatsApp' }}
-                </a>
                 <div style="display:flex;flex-direction:column;gap:8px">
                   <a :href="`tel:${stay.host.phone.replace(/[^+\d]/g, '')}`" style="display:flex;align-items:center;gap:9px;padding:8px 0;color:var(--color-ink-mid);text-decoration:none;font-size:14.5px;font-weight:600">
                     <Icon name="phone" :size="16" />{{ stay.host.phone }}
@@ -520,39 +479,22 @@ onBeforeUnmount(() => {
       </section>
 
       <RequestModal ref="requestModal" :stay="stay" />
+      <ListingActionBar
+        :price="`${usd(stay.price)}${en ? '/mo' : '/mes'}`"
+        :note="t(availabilityInfo.text)"
+        :cta="en ? 'Request info' : 'Solicitar info'"
+        :wa-href="whatsappUrl"
+        :target="card"
+        @cta="requestModal?.openModal()"
+      />
 
       <!-- SIMILAR LISTINGS -->
       <section v-if="SIMILAR.length > 0" class="pad-sec" style="max-width:1100px;margin:0 auto;padding:0 26px 64px">
         <h2 style="font-family:var(--font-display);font-weight:800;font-size:26px;margin:0 0 20px;color:var(--color-ink)">
           {{ lang === 'en' ? 'Similar properties' : 'Propiedades similares' }}
         </h2>
-        <div class="similar-grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:18px">
-          <NuxtLink
-            v-for="p in SIMILAR"
-            :key="p.id"
-            :to="localePath(`/propiedades/${p.id}`)"
-            style="text-decoration:none;color:inherit;display:block;background:#fff;border:1px solid rgba(37,29,20,.09);border-radius:16px;overflow:hidden;box-shadow:0 8px 20px -16px rgba(37,29,20,.4)"
-          >
-            <div style="position:relative;aspect-ratio:4/3;overflow:hidden">
-              <NuxtImg v-if="hasPhoto(p.img)" :src="p.img" :width="320" :height="240" densities="x1 x2" :alt="p.name.es" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" loading="lazy" />
-              <BlogPostArt v-else :seed="p.id" color="#2F5233" />
-            </div>
-            <div style="padding:14px 16px 16px">
-              <div style="display:flex;align-items:center;gap:5px;font-size:12px;color:var(--color-ink-faint);margin-bottom:5px">
-                <Icon name="location" :size="12" />
-                {{ t(p.loc) }}
-              </div>
-              <div style="font-family:var(--font-display);font-weight:700;font-size:15px;color:var(--color-ink);margin-bottom:8px;line-height:1.25">
-                {{ t(p.name) }}
-              </div>
-              <div style="display:flex;align-items:baseline;justify-content:space-between">
-                <span style="font-family:var(--font-display);font-weight:800;font-size:16px;color:var(--color-ink)">
-                  ${{ p.price }}<span style="font-size:12px;font-weight:600;color:var(--color-ink-faint)"> / {{ lang === 'en' ? 'mo' : 'mes' }}</span>
-                </span>
-                <span v-if="p.reviews > 0" style="display:flex;align-items:center;gap:3px;font-size:12.5px;font-weight:700;color:var(--color-gold)">★ {{ p.rating.toFixed(1) }}</span>
-              </div>
-            </div>
-          </NuxtLink>
+        <div class="similar-grid">
+          <ListingCard v-for="p in SIMILAR" :key="p.id" :listing="p" />
         </div>
       </section>
     </div>
@@ -578,30 +520,6 @@ onBeforeUnmount(() => {
 }
 .rental-bg-content { position: relative; z-index: 1; }
 
-/* Gallery cells are <button>s so photos are keyboard- and click-accessible;
-   reset default button chrome and add a hover cue that they open a lightbox. */
-.gallery-cell {
-  display: block;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  border: none;
-  background: none;
-  cursor: pointer;
-}
-.gallery-cell::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: rgba(20, 15, 10, 0);
-  transition: background-color .18s ease;
-}
-.gallery-cell:hover::after,
-.gallery-cell:focus-visible::after {
-  background: rgba(20, 15, 10, .15);
-}
-
 .whatsapp-contact {
   display: flex;
   align-items: center;
@@ -610,8 +528,9 @@ onBeforeUnmount(() => {
   width: 100%;
   box-sizing: border-box;
   margin: 0 0 10px;
-  padding: 13px 16px;
-  border-radius: 11px;
+  min-height: 46px;
+  padding: 0 16px;
+  border-radius: 999px;
   background: #25D366;
   color: #12341f;
   font-size: 14px;
@@ -659,31 +578,10 @@ onBeforeUnmount(() => {
   .verified-tooltip { transition: none; }
 }
 
-@media (max-width: 700px) {
-  .media-split { grid-template-columns: 1fr !important; }
-  .video-box { aspect-ratio: 16/9 !important; }
-  .gallery-grid {
-    display: flex !important;
-    aspect-ratio: auto !important;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-  }
-  .gallery-grid::-webkit-scrollbar { display: none; }
-  .gallery-cell {
-    flex: 0 0 84%;
-    aspect-ratio: 4/3;
-    scroll-snap-align: start;
-    border-radius: 16px;
-  }
-}
+.similar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); gap: 12px; }
 
-@media (max-width: 880px) {
+@media (max-width: 960px) {
+  .split-2 { grid-template-columns: minmax(0, 1fr) !important; }
   .booking-col { position: static !important; top: auto !important; }
-  .similar-grid { grid-template-columns: repeat(2, 1fr) !important; }
-}
-@media (max-width: 480px) {
-  .similar-grid { grid-template-columns: 1fr !important; }
 }
 </style>

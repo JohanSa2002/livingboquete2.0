@@ -5,6 +5,8 @@ import { BOQUETE_ZONES } from '#shared/utils/constants'
 // field to a section is a config change, not an interface change.
 export type FieldType =
   | 'text' | 'number' | 'select' | 'image'
+  // Several photos in order; can also swap one with the row's `img`.
+  | 'images'
   | 'bilingual' | 'bilingual-area' | 'bilingual-list'
   // Yes/No select stored as a real boolean.
   | 'boolean'
@@ -206,6 +208,7 @@ export const SCHEMAS: Record<string, FieldDef[]> = {
 
     // --- Publicación
     { key: 'img', label: 'Foto principal', type: 'image', group: 'Publicación' },
+    { key: 'images', label: 'Más fotos', type: 'images', group: 'Publicación', hint: 'Salen en la galería de la propiedad en este orden, después de la principal.' },
     { key: 'video', label: 'Video de YouTube', type: 'text', group: 'Publicación', hint: 'Vacío = no se muestra' },
     { key: 'verified', label: 'Propiedad verificada', type: 'boolean', group: 'Publicación' },
     { key: 'verifiedDate', label: 'Fecha de verificación', type: 'text', group: 'Publicación', hint: 'Formato AAAA-MM-DD' },
@@ -281,6 +284,7 @@ export const HELP_TEXTS: Record<string, { title: string; lines: string[] }> = {
       '<strong>Tipo de título</strong> — Título de propiedad o derechos posesorios. Es lo primero que pregunta un comprador extranjero; con derechos posesorios se muestra un aviso.',
       '<strong>Campos obligatorios</strong> — Marcados con <code>*</code>. No se puede guardar sin ellos.',
       '<strong>Foto principal</strong> — Se convierte automáticamente a WebP. Sin foto se muestra una ilustración de la marca.',
+      '<strong>Más fotos</strong> — Puedes elegir varias a la vez. Ordénalas con las flechas o usa <em>Usar como principal</em> para cambiar la foto de portada. Pulsa Guardar al terminar.',
     ],
   },
   gallery: {

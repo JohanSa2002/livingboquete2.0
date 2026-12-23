@@ -225,47 +225,27 @@ async function remove(id: string) {
 }
 
 // --- Image upload ----------------------------------------------------------
-// The browser converts to WebP before uploading, so the admin never has to
-// care about formats and /api/upload only ever accepts one type.
-async function convertToWebp(file: File, quality = 0.85): Promise<File> {
-  if (file.type === 'image/webp') return file
-  const bitmap = await createImageBitmap(file)
-  const canvas = document.createElement('canvas')
-  canvas.width = bitmap.width
-  canvas.height = bitmap.height
-  canvas.getContext('2d')!.drawImage(bitmap, 0, 0)
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(b => (b ? resolve(b) : reject(new Error('No se pudo convertir la imagen'))), 'image/webp', quality)
-  })
-  return new File([blob], `${file.name.replace(/\.[^.]+$/, '')}.webp`, { type: 'image/webp' })
-}
-
 async function uploadImage(file: File, key: string) {
-  if (!file.type.startsWith('image/')) {
-    uploadStatus.value[key] = 'Solo se permiten imágenes'
-    return
-  }
-  uploadStatus.value[key] = 'Convirtiendo a WebP...'
-  let webpFile: File
   try {
-    webpFile = await convertToWebp(file)
-  }
-  catch {
-    uploadStatus.value[key] = 'No se pudo convertir la imagen'
-    return
-  }
-
-  uploadStatus.value[key] = 'Subiendo...'
-  try {
-    const fd = new FormData()
-    fd.append('file', webpFile)
-    const res = await $fetch<{ url: string }>('/api/upload', { method: 'POST', body: fd })
-    setPath(form.value, key, res.url)
+    const url = await uploadAdminImage(file, (step) => { uploadStatus.value[key] = step })
+    setPath(form.value, key, url)
     uploadStatus.value[key] = 'Imagen subida'
   }
   catch (err: any) {
-    uploadStatus.value[key] = err?.data?.error ?? err?.message ?? 'Error al subir'
+    uploadStatus.value[key] = err.message
   }
+}
+
+// Photos still uploading aren't in the form yet, so saving waits for them.
+const photosBusy = ref(false)
+function imagesField(key: string) {
+  return computed<string[]>({
+    get: () => {
+      const v = form.value[key]
+      return Array.isArray(v) ? v : []
+    },
+    set: (v) => { form.value[key] = v },
+  })
 }
 
 function onFileChange(e: Event, key: string) {
@@ -531,6 +511,13 @@ function displayName(item: any) {
               </div>
             </div>
 
+            <AdminImagesField
+              v-else-if="f.type === 'images'"
+              v-model="imagesField(f.key).value"
+              v-model:main="field('img').value"
+              @busy="photosBusy = $event"
+            />
+
             <span v-if="f.hint" class="f-hint">{{ f.hint }}</span>
           </div>
           </template>
@@ -538,11 +525,11 @@ function displayName(item: any) {
 
         <div class="modal-footer">
           <button class="btn btn-secondary" @click="modalOpen = false">Cancelar</button>
-          <button v-if="!pickingKind" class="btn btn-primary" :disabled="saving" @click="save">
+          <button v-if="!pickingKind" class="btn btn-primary" :disabled="saving || photosBusy" @click="save">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="20 6 9 17 4 12" />
             </svg>
-            {{ saving ? 'Guardando…' : 'Guardar' }}
+            {{ saving ? 'Guardando…' : photosBusy ? 'Subiendo fotos…' : 'Guardar' }}
           </button>
         </div>
       </div>

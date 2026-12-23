@@ -2,17 +2,30 @@
 import type { ListingSummary as Listing } from '#shared/types/content'
 import { formatListingPrice, kindMeta, listingFacts, listingTypeLabel } from '#shared/utils/listings'
 
-// One listing, in two shapes: a row in the results list (`list`) and the
-// floating preview over the map (`preview`, adds the call to action). In the
-// explorer list the whole card is a button that selects the listing on the
-// map; given an `href` (e.g. "similar" strips) it's a link to the page instead.
-const props = withDefaults(defineProps<{ listing: Listing; active?: boolean; variant?: 'list' | 'preview'; href?: string }>(), { variant: 'list' })
+// One listing, in two shapes: a row in a list (`list`) and the floating preview
+// over the map (`preview`, adds the calls to action). Either way the whole card
+// opens the listing's page. In the explorer, `mappable` adds a button that
+// shows it on the map.
+const props = withDefaults(defineProps<{ listing: Listing; active?: boolean; variant?: 'list' | 'preview'; mappable?: boolean }>(), { variant: 'list' })
 const emit = defineEmits<{ select: []; hover: [on: boolean]; close: [] }>()
 
 const { lang, localePath, t } = useLocale()
 const l = computed(() => props.listing)
 const meta = computed(() => kindMeta(l.value.kind))
 const facts = computed(() => listingFacts(l.value, lang.value))
+
+// The amount leads the card; "/mes" follows smaller. Land drops the size that
+// formatListingPrice adds, since the facts line already opens with it.
+const price = computed(() => {
+  const [amount, unit] = formatListingPrice({ ...l.value, sqmLot: 0 }, lang.value).split('/')
+  return { amount, unit }
+})
+
+// "$850/mes" already says it's a rental, so those only name the home.
+const typeLabel = computed(() => {
+  const label = listingTypeLabel(l.value, lang.value)
+  return l.value.kind === 'rent' ? label.replace(/ (en alquiler|for rent)$/, '') : label
+})
 
 const waHref = computed(() => {
   const digits = (l.value.contact?.phone ?? '').replace(/\D/g, '')
@@ -31,6 +44,8 @@ const waHref = computed(() => {
     :style="`--kc:${meta.color}`"
     @mouseenter="emit('hover', true)"
     @mouseleave="emit('hover', false)"
+    @focusin="emit('hover', true)"
+    @focusout="emit('hover', false)"
   >
     <div class="lcard-media">
       <NuxtImg
@@ -44,23 +59,34 @@ const waHref = computed(() => {
         loading="lazy"
       />
       <BlogPostArt v-else :seed="l.id" :color="meta.color" class="lcard-img" />
-      <span class="lcard-kind"><span class="lcard-dot" />{{ t(meta.label) }}</span>
     </div>
 
     <div class="lcard-body">
       <div class="lcard-top">
-        <span class="lcard-type">{{ listingTypeLabel(l, lang) }}</span>
+        <span class="lcard-price num">{{ price.amount }}<small v-if="price.unit">/{{ price.unit }}</small></span>
         <span v-if="l.verified" class="lcard-verified" :title="lang === 'en' ? 'Verified in person' : 'Verificada en persona'">
-          <Icon name="check" :size="13" />{{ lang === 'en' ? 'Verified' : 'Verificada' }}
+          <Icon name="check" :size="14" />{{ lang === 'en' ? 'Verified' : 'Verificada' }}
         </span>
       </div>
-      <h3 class="lcard-name">{{ t(l.name) }}</h3>
-      <p class="lcard-loc"><Icon name="location" :size="13" />{{ t(l.loc) }}</p>
-      <p class="lcard-facts">{{ facts.join(' · ') }}</p>
+      <h3 class="lcard-name"><NuxtLink :to="localePath(`/propiedades/${l.id}`)">{{ t(l.name) }}</NuxtLink></h3>
+      <p class="lcard-loc"><Icon name="location" :size="14" />{{ t(l.loc) }}</p>
+      <p class="lcard-facts">{{ facts.map(f => f.replaceAll(' ', '\u00A0')).join(' · ') }}</p>
       <p v-if="l.kind !== 'rent' && l.title === 'derechos'" class="lcard-warn">
-        <Icon name="alert" :size="13" />{{ lang === 'en' ? 'Possession rights (not titled)' : 'Derechos posesorios (sin título)' }}
+        <Icon name="alert" :size="14" />{{ lang === 'en' ? 'Possession rights (not titled)' : 'Derechos posesorios (sin título)' }}
       </p>
-      <div class="lcard-price num">{{ formatListingPrice(l, lang) }}</div>
+      <div v-if="variant === 'list'" class="lcard-foot">
+        <span class="lcard-type"><span class="lcard-dot" /><span>{{ typeLabel }}</span></span>
+        <button
+          v-if="mappable"
+          type="button"
+          class="lcard-map"
+          :aria-pressed="active"
+          :aria-label="lang === 'en' ? `Show ${t(l.name)} on the map` : `Ver ${t(l.name)} en el mapa`"
+          @click="emit('select')"
+        >
+          <Icon name="location" :size="15" /><span>{{ lang === 'en' ? 'Map' : 'Mapa' }}</span>
+        </button>
+      </div>
 
       <div v-if="variant === 'preview'" class="lcard-actions">
         <NuxtLink :to="localePath(`/propiedades/${l.id}`)" class="lcard-cta">
@@ -74,31 +100,14 @@ const waHref = computed(() => {
       </div>
     </div>
 
-    <!-- List rows: the whole card selects the listing on the map (or links). -->
-    <NuxtLink
-      v-if="variant === 'list' && href"
-      :to="href"
-      class="lcard-hit"
-      :aria-label="`${t(l.name)} — ${formatListingPrice(l, lang)}`"
-    />
     <button
-      v-else-if="variant === 'list'"
-      type="button"
-      class="lcard-hit"
-      :aria-pressed="active"
-      :aria-label="`${t(l.name)} — ${formatListingPrice(l, lang)}`"
-      @click="emit('select')"
-      @focus="emit('hover', true)"
-      @blur="emit('hover', false)"
-    />
-    <button
-      v-else
+      v-if="variant === 'preview'"
       type="button"
       class="lcard-close"
       :aria-label="lang === 'en' ? 'Close' : 'Cerrar'"
       @click="emit('close')"
     >
-      <Icon name="close" :size="16" />
+      <Icon name="close" :size="18" />
     </button>
   </article>
 </template>
@@ -108,143 +117,91 @@ const waHref = computed(() => {
   position: relative;
   display: grid;
   grid-template-columns: 148px minmax(0, 1fr);
-  gap: 14px;
+  gap: 16px;
   padding: 10px;
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--color-white);
   border: 1px solid var(--color-border);
-  transition: border-color .2s ease, box-shadow .2s ease;
+  transition: border-color .15s ease, box-shadow .15s ease;
 }
-.lcard:hover, .lcard.is-active { border-color: var(--kc); }
-.lcard.is-active { box-shadow: 0 0 0 1px var(--kc); }
+.lcard.is-active { border-color: var(--kc); box-shadow: 0 0 0 1px var(--kc); }
+.lcard:has(a:focus-visible) { box-shadow: var(--shadow-focus); }
 
 .lcard-media {
   position: relative;
-  aspect-ratio: 1 / 1;
+  min-height: 148px;
   border-radius: 10px;
   overflow: hidden;
   background: var(--color-sand-deep);
 }
 .lcard-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.lcard-kind {
-  position: absolute;
-  left: 8px;
-  top: 8px;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 8px;
-  border-radius: 999px;
-  background: var(--color-white);
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--color-ink);
-}
-.lcard-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--kc); }
 
-.lcard-body { display: flex; flex-direction: column; min-width: 0; padding: 2px 4px 2px 0; }
-.lcard-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
-.lcard-type { font-size: 12px; font-weight: 700; color: var(--kc); }
-.lcard-verified {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--color-forest);
-  white-space: nowrap;
-}
-.lcard-name {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 16px;
-  line-height: 1.22;
-  margin: 0 0 4px;
-  color: var(--color-ink);
-  text-wrap: balance;
-}
-.lcard-loc {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin: 0 0 6px;
-  font-size: 13px;
-  color: var(--color-ink-soft);
-}
-.lcard-facts { margin: 0 0 6px; font-size: 13px; color: var(--color-ink-mid); }
-.lcard-warn {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin: 0 0 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-terracotta);
-}
-.lcard-price {
-  margin-top: auto;
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 17px;
-  color: var(--color-ink);
-}
+.lcard-body { display: flex; flex-direction: column; min-width: 0; padding: 4px 4px 2px 0; }
+.lcard-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.lcard-price { font-family: var(--font-display); font-weight: 800; font-size: 21px; line-height: 1.15; letter-spacing: -.01em; color: var(--color-ink); }
+.lcard-price small { font-size: 14px; font-weight: 600; letter-spacing: 0; color: var(--color-ink-soft); }
+.lcard-verified { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; font-weight: 600; color: var(--color-forest); white-space: nowrap; }
+.lcard-name { margin: 0 0 4px; font-family: var(--font-display); font-weight: 700; font-size: 16px; line-height: 1.25; color: var(--color-ink); text-wrap: balance; }
+.lcard-name a { color: inherit; text-decoration: none; }
+/* The link covers the whole card; buttons inside it sit above. */
+.lcard-name a::after { content: ''; position: absolute; inset: 0; border-radius: 16px; }
+.lcard-name a:focus-visible { box-shadow: none; }
+.lcard-loc { display: flex; align-items: center; gap: 4px; margin: 0 0 6px; font-size: 13.5px; color: var(--color-ink-soft); }
+.lcard-facts { margin: 0 0 8px; font-size: 14px; line-height: 1.4; color: var(--color-ink-mid); }
+.lcard-warn { display: flex; align-items: center; gap: 4px; margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--color-terracotta); }
 
-.lcard-hit {
-  position: absolute;
-  inset: 0;
-  border: none;
-  background: transparent;
-  border-radius: inherit;
-  cursor: pointer;
+.lcard-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; min-height: 32px; }
+.lcard-type { min-width: 0; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--color-ink-soft); }
+.lcard-type span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.lcard-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--kc); }
+.lcard-map {
+  position: relative; z-index: 1;
+  display: inline-flex; align-items: center; gap: 4px; flex: none;
+  min-height: 32px; padding: 0 11px 0 8px;
+  border: 1px solid var(--color-border); border-radius: 999px;
+  background: var(--color-white); color: var(--color-ink);
+  font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+  transition: transform .14s var(--ease-out);
 }
-.lcard-hit:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+/* A 44px target without a 44px button. */
+.lcard-map::after { content: ''; position: absolute; inset: -6px; }
+.lcard-map[aria-pressed='true'] { background: var(--kc); border-color: var(--kc); color: var(--color-white); }
+.lcard-map:active { transform: scale(.96); }
 
 /* --- Preview over the map --- */
-.lcard--preview {
-  grid-template-columns: 132px minmax(0, 1fr);
-  box-shadow: 0 8px 24px -8px rgba(37, 29, 20, .35);
-  border-color: transparent;
-}
-.lcard--preview .lcard-media { aspect-ratio: auto; min-height: 100%; }
-.lcard--preview .lcard-body { padding-right: 28px; }
-.lcard-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.lcard--preview { grid-template-columns: 132px minmax(0, 1fr); box-shadow: 0 8px 24px -8px rgba(37, 29, 20, .35); border-color: transparent; }
+.lcard--preview .lcard-top { padding-right: 38px; }
+.lcard-actions { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
 .lcard-cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 9px 14px;
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 40px; padding: 0 14px;
   border-radius: 999px;
-  background: var(--kc);
-  color: var(--color-white);
-  font-weight: 700;
-  font-size: 13.5px;
-  text-decoration: none;
-  transition: filter .2s ease, transform .15s var(--ease-out);
+  background: var(--kc); color: var(--color-white);
+  font-weight: 700; font-size: 13.5px; text-decoration: none;
+  transition: transform .15s var(--ease-out);
 }
-.lcard-cta:hover { filter: brightness(1.12); }
 .lcard-cta--ghost { background: transparent; color: var(--kc); box-shadow: inset 0 0 0 1.5px var(--kc); }
-.lcard-cta--ghost:hover { filter: none; background: color-mix(in srgb, var(--kc) 10%, transparent); }
 .lcard-cta:active { transform: scale(.97); }
-.lcard-cta:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.lcard-cta:focus-visible { box-shadow: var(--shadow-focus); border-radius: 999px; }
 .lcard-close {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border: none;
-  border-radius: 50%;
-  background: var(--color-sand);
-  color: var(--color-ink);
-  cursor: pointer;
+  position: absolute; top: 6px; right: 6px; z-index: 1;
+  display: grid; place-items: center; width: 40px; height: 40px;
+  border: none; border-radius: 50%;
+  background: var(--color-sand); color: var(--color-ink); cursor: pointer;
 }
-.lcard-close:hover { background: var(--color-sand-deep); }
 
-@media (max-width: 420px) {
-  .lcard { grid-template-columns: 112px minmax(0, 1fr); gap: 12px; }
-  .lcard--preview { grid-template-columns: 104px minmax(0, 1fr); }
+@media (hover: hover) and (pointer: fine) {
+  .lcard:hover { border-color: var(--kc); }
+  .lcard--list:hover { box-shadow: var(--shadow-md); }
+  .lcard-map:hover { border-color: var(--color-ink); }
+  .lcard-cta:hover { filter: brightness(1.12); }
 }
+@media (max-width: 420px) {
+  .lcard { grid-template-columns: 116px minmax(0, 1fr); gap: 12px; }
+  .lcard--preview { grid-template-columns: 104px minmax(0, 1fr); }
+  /* Icon only: next to "Apartamento en venta" the word didn't fit. */
+  .lcard-map { width: 38px; min-height: 38px; padding: 0; justify-content: center; }
+  .lcard-map span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .lcard, .lcard-map, .lcard-cta { transition: none; } }
 </style>

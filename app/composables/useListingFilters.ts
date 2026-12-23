@@ -6,6 +6,8 @@ export type SortKey = 'relevancia' | 'precio-asc' | 'precio-desc' | 'recientes'
 // A lat/lng box the visitor asked to search ("Buscar en esta zona").
 export interface Bbox { south: number; west: number; north: number; east: number }
 
+export interface MapView { lat: number; lng: number; zoom: number }
+
 // Filter state for /propiedades, seeded from the URL so the first render is
 // server-side and any search is a shareable link. Every change is written back
 // with router.replace (no history spam) and filtering itself is client-side:

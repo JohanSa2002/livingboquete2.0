@@ -2,7 +2,7 @@
 import { h, render } from 'vue'
 import type { ListingSummary as Listing } from '#shared/types/content'
 import type { MainMapData, MapLegendEntry } from '#shared/types/mainMap'
-import type { Bbox } from '~/composables/useListingFilters'
+import type { Bbox, MapView } from '~/composables/useListingFilters'
 import type { BaseView } from '~/utils/addBaseLayer'
 import Icon from '~/components/Icon.vue'
 import type { PointGroup } from '~/utils/groupByDistance'
@@ -28,6 +28,8 @@ const props = defineProps<{
   // Pixels at the bottom covered by something on top of the map (the mobile
   // results sheet), so fitting and panning keep pins out from under it.
   bottomInset?: number
+  // Where to open instead of fitting the results (coming back from a listing).
+  initialView?: MapView | null
 }>()
 const emit = defineEmits<{ select: [id: string | null]; moved: [bbox: Bbox]; panorama: [id: string]; residential: [id: string] }>()
 
@@ -42,7 +44,17 @@ const legend = computed(() => [
 
 let L: typeof import('leaflet') | null = null
 let map: import('leaflet').Map | null = null
-let programmatic = false
+// Moves the map makes by itself must not offer "search this area". By time and
+// not by counting events: one animated fit can fire moveend more than once.
+let quietUntil = 0
+const quiet = () => { quietUntil = performance.now() + 800 }
+defineExpose({
+  getView: (): MapView | null => {
+    if (!map) return null
+    const { lat, lng } = map.getCenter()
+    return { lat, lng, zoom: map.getZoom() }
+  },
+})
 let ro: ResizeObserver | null = null
 const layers = new Map<string, { marker: import('leaflet').Marker; circle?: import('leaflet').Circle; el: HTMLElement }>()
 // On phones the legend would cover pins, so it starts folded there.
@@ -281,7 +293,7 @@ function applyStates() {
 
 function fitToResults() {
   if (!L || !map) return
-  programmatic = true
+  quiet()
   if (!props.listings.length) {
     map.setView(BOQUETE_CENTER, 13)
     return
@@ -295,11 +307,9 @@ function revealSelected() {
   if (!map || !props.selectedId) return
   const l = props.listings.find(x => x.id === props.selectedId)
   if (!l) return
-  programmatic = true
+  quiet()
   // Keep clear of the preview card along the bottom edge.
   map.panInside([l.lat, l.lng], { paddingTopLeft: [40, 80], paddingBottomRight: [40, 220 + (props.bottomInset ?? 0)] })
-  // panInside doesn't fire moveend when no pan was needed.
-  setTimeout(() => { programmatic = false }, 400)
 }
 
 watch(() => props.listings, syncMarkers)
@@ -317,7 +327,7 @@ onMounted(async () => {
   try {
     L = await loadLeaflet()
     map = L.map(mapEl.value, { zoomControl: false, scrollWheelZoom: true, attributionControl: true })
-      .setView(BOQUETE_CENTER, 13)
+      .setView(props.initialView ?? BOQUETE_CENTER, props.initialView?.zoom ?? 13)
     L.control.zoom({ position: 'topright' }).addTo(map)
     void setBase()
 
@@ -327,22 +337,24 @@ onMounted(async () => {
     })
     map.on('zoomend', syncGroups)
     map.on('moveend', () => {
-      if (programmatic) {
-        programmatic = false
-        return
-      }
+      if (performance.now() < quietUntil) return
       const b = map!.getBounds()
       emit('moved', { south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() })
     })
 
     syncMarkers()
     addExtras()
-    fitToResults()
-    if (props.selectedId) revealSelected()
+    if (!props.initialView) {
+      fitToResults()
+      if (props.selectedId) revealSelected()
+    }
 
     // The map lives in a flex/grid cell (and a resizable sheet on mobile):
     // keep Leaflet's cached size in step with it.
-    ro = new ResizeObserver(() => map?.invalidateSize())
+    ro = new ResizeObserver(() => {
+      quiet()
+      map?.invalidateSize()
+    })
     ro.observe(mapEl.value)
     ready.value = true
   }
@@ -492,6 +504,8 @@ onBeforeUnmount(() => {
 .lpin:hover .lpin-label,
 .lpin.is-hover .lpin-label,
 .lpin.is-active .lpin-label { opacity: 1; transform: translate(-50%, 0); }
+/* White on the 360° red falls short of 4.5:1. */
+.lpin--icon .lpin-label,
 .lpin.is-active .lpin-label { background: var(--color-ink); }
 
 /* Several listings too close to tell apart at this zoom. */

@@ -20,6 +20,8 @@ const project = computed(() => getProject(l.value.id))
 const tour = computed(() => getTour(l.value.id))
 const backHref = computed(() => `${localePath('/propiedades')}?tipo=${KIND_SLUGS[l.value.kind]}`)
 
+const card = ref<HTMLElement | null>(null)
+
 const num = (v: number) => {
   const g = Math.round(v).toLocaleString('en-US')
   return en.value ? g : g.replace(/,/g, '.')
@@ -125,10 +127,7 @@ useHead(() => ({
   <div class="ld" :style="`--kc:${meta.color}`" data-no-reveal>
     <!-- HEADER -->
     <section class="pad-sec ld-head">
-      <NuxtLink :to="backHref" class="ld-back">
-        <Icon name="arrow-left" :size="16" />
-        {{ l.kind === 'land' ? (en ? 'All land' : 'Todos los terrenos') : (en ? 'All homes for sale' : 'Todas las casas en venta') }}
-      </NuxtLink>
+      <BackButton :to="backHref" />
       <div class="ld-tags">
         <span class="ld-kind"><span class="ld-dot" />{{ t(meta.label) }}</span>
         <span v-if="l.verified" class="ld-verified"><Icon name="check" :size="14" />{{ en ? 'Verified in person' : 'Verificada en persona' }}</span>
@@ -139,32 +138,8 @@ useHead(() => ({
 
     <!-- MEDIA -->
     <section class="pad-sec ld-media-wrap">
-      <div class="ld-media" :class="{ 'has-video': !!l.video }">
-        <div class="ld-photo">
-          <NuxtImg
-            v-if="hasPhoto(l.img)"
-            :src="l.img"
-            :width="1100"
-            :height="620"
-            densities="x1 x2"
-            :alt="t(l.name)"
-            class="ld-photo-img"
-            preload
-            fetchpriority="high"
-          />
-          <BlogPostArt v-else :seed="l.id" :color="meta.color" size="lg" />
-        </div>
-        <div v-if="l.video" class="ld-video">
-          <YouTubeFacade :url="l.video" :title="t(l.name)" />
-        </div>
-      </div>
-
-      <dl class="ld-figures">
-        <div v-for="f in figures" :key="f.label" class="ld-figure">
-          <dt>{{ f.label }}</dt>
-          <dd class="num">{{ f.value }}</dd>
-        </div>
-      </dl>
+      <ListingGallery :images="[l.img, ...(l.images ?? [])]" :name="t(l.name)" :seed="l.id" :color="meta.color" :video="l.video" />
+      <ListingFigures :items="figures" />
     </section>
 
     <!-- 360° TOUR -->
@@ -243,7 +218,7 @@ useHead(() => ({
       </div>
 
       <!-- Sticky price + visit card -->
-      <aside class="ld-side">
+      <aside ref="card" class="ld-side">
         <div class="ld-card">
           <div class="ld-price num">{{ formatListingPrice(l, lang) }}</div>
           <p v-if="priceNote" class="ld-price-note">{{ priceNote }}</p>
@@ -272,9 +247,18 @@ useHead(() => ({
         {{ l.kind === 'land' ? (en ? 'More land' : 'Más terrenos') : (en ? 'More homes for sale' : 'Más casas en venta') }}
       </h2>
       <div class="ld-similar-grid">
-        <ListingCard v-for="s in similar" :key="s.id" :listing="s" :href="localePath(`/propiedades/${s.id}`)" />
+        <ListingCard v-for="s in similar" :key="s.id" :listing="s" />
       </div>
     </section>
+
+    <ListingActionBar
+      :price="usd(l.price)"
+      :note="priceNote"
+      :cta="en ? 'Schedule a visit' : 'Agendar visita'"
+      :wa-href="waHref"
+      :target="card"
+      @cta="card?.scrollIntoView({ block: 'start' })"
+    />
   </div>
 </template>
 
@@ -284,20 +268,6 @@ useHead(() => ({
 
 /* --- Header --- */
 .ld-head { padding-top: 44px; padding-bottom: 22px; }
-.ld-back {
-  display: flex;
-  width: fit-content;
-  align-items: center;
-  gap: 7px;
-  margin-bottom: 22px;
-  font-weight: 700;
-  font-size: 14px;
-  color: var(--color-ink-soft);
-  text-decoration: none;
-  transition: color .2s ease, gap .2s var(--ease-out);
-}
-.ld-back:hover { color: var(--kc); gap: 10px; }
-.ld-back:focus-visible { outline: none; box-shadow: var(--shadow-focus); border-radius: 6px; }
 .ld-tags { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .ld-kind {
   display: inline-flex;
@@ -306,7 +276,7 @@ useHead(() => ({
   padding: 5px 12px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--kc) 12%, transparent);
-  color: var(--kc);
+  color: color-mix(in srgb, var(--kc) 75%, var(--color-ink));
   font-size: 13px;
   font-weight: 700;
 }
@@ -324,36 +294,9 @@ useHead(() => ({
 }
 .ld-loc { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 16px; color: var(--color-ink-soft); }
 
-/* --- Media + figures --- */
-.ld-media { display: grid; gap: 12px; }
-.ld-media.has-video { grid-template-columns: 1.6fr 1fr; }
+/* --- Media --- */
 .ld-tour { max-width: 1100px; margin: 0 auto; padding: 8px 26px 40px; }
 .ld-tour-title { font-family: var(--font-display); font-weight: 800; font-size: 26px; margin: 0 0 14px; color: var(--color-ink); }
-.ld-photo, .ld-video {
-  position: relative;
-  aspect-ratio: 16 / 8;
-  border-radius: 16px;
-  overflow: hidden;
-  background: var(--color-sand-deep);
-}
-.ld-media.has-video .ld-photo, .ld-media.has-video .ld-video { aspect-ratio: auto; min-height: 340px; }
-.ld-photo-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-
-.ld-figures {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  margin: 18px 0 0;
-  border: 1px solid var(--color-border);
-  border-radius: 14px;
-  background: var(--color-white);
-  overflow: hidden;
-}
-.ld-figure { padding: 16px 20px; border-right: 1px solid var(--color-border); }
-.ld-figure:last-child { border-right: none; }
-.ld-figure dt { font-size: 12.5px; font-weight: 600; color: var(--color-ink-soft); margin-bottom: 4px; }
-.ld-figure dd { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: 21px; color: var(--color-ink); }
-.ld-figure:first-child dd { color: var(--kc); }
-
 /* --- Main --- */
 .ld-main {
   display: grid;
@@ -493,23 +436,17 @@ useHead(() => ({
 
 /* --- Similar --- */
 .ld-similar { padding-top: 40px; }
-.ld-similar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.ld-similar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 12px; }
 
 @media (max-width: 960px) {
   .ld-main { grid-template-columns: 1fr; gap: 8px; }
-  .ld-side { position: static; margin-top: 36px; }
+  .ld-side { position: static; margin-top: 36px; scroll-margin-top: 92px; }
 }
 @media (max-width: 700px) {
-  .ld-media.has-video { grid-template-columns: 1fr; }
-  .ld-photo { aspect-ratio: 4 / 3; }
-  .ld-media.has-video .ld-video { min-height: 0; aspect-ratio: 16 / 9; }
-  .ld-figure { border-right: none; border-bottom: 1px solid var(--color-border); }
-  .ld-figures { grid-template-columns: 1fr 1fr; }
-  .ld-figure:nth-child(odd) { border-right: 1px solid var(--color-border); }
   .ld-details { grid-template-columns: 1fr; }
   .ld-head { padding-top: 32px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ld-back, .ld-wa { transition: none; }
+  .ld-wa { transition: none; }
 }
 </style>
