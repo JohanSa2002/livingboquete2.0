@@ -28,20 +28,18 @@ const num = (v: number) => {
 }
 const usd = (v: number) => `$${Math.round(v).toLocaleString('en-US')}`
 
-// Headline figures: the strip under the photo.
+// Headline figures: the card over the lower edge of the photo.
 const figures = computed(() => {
   const x = l.value
   if (x.kind === 'land') {
     const ha = x.sqmLot >= 10000 ? ` (${(x.sqmLot / 10000).toLocaleString(en.value ? 'en-US' : 'es-ES', { maximumFractionDigits: 2 })} ha)` : ''
     return [
-      { label: en.value ? 'Price' : 'Precio', value: usd(x.price) },
       { label: en.value ? 'Area' : 'Superficie', value: `${num(x.sqmLot)} m²${ha}` },
       { label: en.value ? 'Price per m²' : 'Precio por m²', value: `$${num(pricePerSqm(x))}` },
       { label: en.value ? 'Terrain' : 'Topografía', value: topoLabel(x.topography) },
     ]
   }
   return [
-    { label: en.value ? 'Price' : 'Precio', value: usd(x.price) },
     { label: en.value ? 'Bedrooms' : 'Recámaras', value: String(x.beds) },
     { label: en.value ? 'Bathrooms' : 'Baños', value: String(x.baths) },
     ...(x.sqmBuilt ? [{ label: en.value ? 'Built' : 'Construcción', value: `${num(x.sqmBuilt)} m²` }] : []),
@@ -125,22 +123,19 @@ useHead(() => ({
 
 <template>
   <div class="ld" :style="`--kc:${meta.color}`" data-no-reveal>
-    <!-- HEADER -->
-    <section class="pad-sec ld-head">
-      <BackButton :to="backHref" />
-      <div class="ld-tags">
-        <span class="ld-kind"><span class="ld-dot" />{{ t(meta.label) }}</span>
-        <span v-if="l.verified" class="ld-verified"><Icon name="check" :size="14" />{{ en ? 'Verified in person' : 'Verificada en persona' }}</span>
-      </div>
-      <h1 class="ld-title">{{ t(l.name) }}</h1>
-      <p class="ld-loc"><Icon name="location" :size="16" />{{ t(l.loc) }}<template v-if="zone"> · {{ zone.elevation }}</template></p>
-    </section>
-
-    <!-- MEDIA -->
-    <section class="pad-sec ld-media-wrap">
-      <ListingGallery :images="[l.img, ...(l.images ?? [])]" :name="t(l.name)" :seed="l.id" :color="meta.color" :video="l.video" />
-      <ListingFigures :items="figures" />
-    </section>
+    <ListingHero
+      :id="l.id"
+      :kind="l.kind"
+      :name="t(l.name)"
+      :place="`${t(l.loc)}${zone ? ` · ${zone.elevation}` : ''}`"
+      :price="usd(l.price)"
+      :price-note="priceNote"
+      :verified="l.verified"
+      :images="[l.img, ...(l.images ?? [])]"
+      :video="l.video"
+      :figures="figures"
+      :back="backHref"
+    />
 
     <!-- 360° TOUR -->
     <section v-if="project || tour" class="pad-sec ld-tour" aria-labelledby="ld-tour-title">
@@ -264,57 +259,27 @@ useHead(() => ({
 
 <style scoped>
 .ld { padding-bottom: 96px; }
-.ld-head, .ld-media-wrap, .ld-main, .ld-similar { max-width: 1120px; margin: 0 auto; }
+.ld-main, .ld-similar { max-width: 1120px; margin: 0 auto; }
 
-/* --- Header --- */
-.ld-head { padding-top: 44px; padding-bottom: 22px; }
-.ld-tags { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
-.ld-kind {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--kc) 12%, transparent);
-  color: color-mix(in srgb, var(--kc) 75%, var(--color-ink));
-  font-size: 13px;
-  font-weight: 700;
-}
-.ld-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--kc); }
-.ld-verified { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--color-forest); }
-.ld-title {
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: clamp(32px, 4.6vw, 52px);
-  line-height: 1.04;
-  letter-spacing: -.022em;
-  margin: 0 0 10px;
-  color: var(--color-ink);
-  text-wrap: balance;
-}
-.ld-loc { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 16px; color: var(--color-ink-soft); }
-
-/* --- Media --- */
-.ld-tour { max-width: 1100px; margin: 0 auto; padding: 8px 26px 40px; }
+.ld-tour { max-width: 1100px; margin: 0 auto; padding: 64px 26px 0; }
 .ld-tour-title { font-family: var(--font-display); font-weight: 800; font-size: 26px; margin: 0 0 14px; color: var(--color-ink); }
 /* --- Main --- */
 .ld-main {
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr);
-  gap: 48px;
+  gap: 72px;
   align-items: start;
-  padding-top: 44px;
+  padding-top: 72px;
 }
-.ld-lead { margin: 0 0 14px; font-size: 20px; line-height: 1.55; color: var(--color-ink); font-weight: 500; text-wrap: pretty; }
+.ld-lead { margin: 0 0 20px; font-size: clamp(21px, 2.2vw, 26px); line-height: 1.4; letter-spacing: -.01em; color: var(--color-ink); font-weight: 500; text-wrap: pretty; }
 .ld-desc { margin: 0; font-size: 17px; line-height: 1.75; color: var(--color-ink-mid); text-wrap: pretty; }
 .ld-h2 {
-  margin: 44px 0 16px;
-  padding-top: 26px;
-  border-top: 1px solid var(--color-border);
+  margin: 72px 0 22px;
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 22px;
-  letter-spacing: -.01em;
+  font-size: clamp(26px, 2.8vw, 32px);
+  line-height: 1.15;
+  letter-spacing: -.02em;
   color: var(--color-ink);
 }
 .ld-details { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; margin: 0; }
@@ -322,9 +287,9 @@ useHead(() => ({
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 0;
+  padding: 16px 0;
   border-bottom: 1px solid var(--color-border-soft);
-  font-size: 15px;
+  font-size: 16px;
 }
 .ld-detail dt { color: var(--color-ink-soft); }
 .ld-detail dd { margin: 0; display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: var(--color-ink); text-align: right; }
@@ -379,12 +344,12 @@ useHead(() => ({
 /* --- Side card --- */
 .ld-side { position: sticky; top: 92px; }
 .ld-card {
-  padding: 26px;
-  border-radius: 16px;
+  padding: 30px;
+  border-radius: 20px;
   background: var(--color-white);
-  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-lg), 0 0 0 1px var(--color-border-soft);
 }
-.ld-price { font-family: var(--font-display); font-weight: 800; font-size: 30px; line-height: 1.1; color: var(--color-ink); }
+.ld-price { font-family: var(--font-display); font-weight: 800; font-size: 34px; line-height: 1.1; letter-spacing: -.02em; color: var(--color-ink); }
 .ld-price-note { margin: 4px 0 0; font-size: 14px; color: var(--color-ink-soft); }
 .ld-card-warn {
   display: inline-flex;
@@ -435,16 +400,16 @@ useHead(() => ({
 .ld-contact { font-size: 13px; color: var(--color-ink-soft); text-align: center; }
 
 /* --- Similar --- */
-.ld-similar { padding-top: 40px; }
-.ld-similar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 12px; }
+.ld-similar { padding-top: 24px; }
+.ld-similar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 18px; }
 
 @media (max-width: 960px) {
-  .ld-main { grid-template-columns: 1fr; gap: 8px; }
+  .ld-main { grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 48px; }
   .ld-side { position: static; margin-top: 36px; scroll-margin-top: 92px; }
 }
 @media (max-width: 700px) {
   .ld-details { grid-template-columns: 1fr; }
-  .ld-head { padding-top: 32px; }
+  .ld-h2 { margin-top: 52px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ld-wa { transition: none; }

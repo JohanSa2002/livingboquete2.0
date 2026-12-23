@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// Photos of a listing: a grid on desktop, a swipeable strip on phones, and a
-// full-screen viewer with every photo. The grid always says how many photos
-// there are, so nobody assumes the visible ones are all of them. Image widths
-// (and their x2) must be listed under image.screens in nuxt.config.ts.
+// Photos of a listing: one at a time edge to edge, swiped natively, with the
+// page's title over them (default slot), a row with the next ones below, and a
+// full-screen viewer. The button always says how many there are, so nobody
+// assumes the visible ones are all of them. Image widths (and their x2) must be
+// listed under image.screens in nuxt.config.ts.
 const props = defineProps<{ images: string[]; name: string; seed: string; color: string; video?: string }>()
 
 const { lang } = useLocale()
@@ -10,14 +11,14 @@ const { $lenis } = useNuxtApp()
 const en = computed(() => lang.value === 'en')
 const photos = computed(() => [...new Set(props.images)].filter(hasPhoto))
 const count = computed(() => photos.value.length)
-// Layouts exist for 1, 2, 3 and 5 cells; four photos show three.
-const cells = computed(() => photos.value.slice(0, count.value >= 5 ? 5 : Math.min(count.value, 3)))
+const THUMBS = 3
+const thumbs = computed(() => (count.value > 2 ? photos.value.slice(1, 1 + THUMBS) : []))
+const hidden = computed(() => count.value - 1 - THUMBS)
 
 const photoAlt = (i: number) => (count.value > 1 ? `${props.name}, ${en.value ? 'photo' : 'foto'} ${i + 1}` : props.name)
 
 // Which slide a scroll-snap strip is resting on.
 const slideOf = (el: HTMLElement) => Math.round(el.scrollLeft / Math.max(1, el.clientWidth))
-const stripIndex = ref(0)
 
 // --- Full-screen viewer --------------------------------------------------------
 const dialog = ref<HTMLDialogElement>()
@@ -51,36 +52,43 @@ onBeforeUnmount(() => { if (open.value) $lenis?.start() })
 </script>
 
 <template>
-  <div class="lg" :class="{ 'has-video': video }">
-    <div class="lg-photos">
+  <section class="lg" :aria-label="en ? 'Photos and summary' : 'Fotos y resumen'">
+    <div class="lg-hero" :class="{ 'is-art': !count }">
       <div v-if="!count" class="lg-art"><BlogPostArt :seed="seed" :color="color" size="lg" /></div>
-      <template v-else>
-        <!-- Phones: every photo, swiped natively. -->
-        <div class="lg-strip" @scroll.passive="stripIndex = slideOf($event.currentTarget as HTMLElement)">
-          <button v-for="(src, i) in photos" :key="src" type="button" class="lg-cell" @click="show(i)">
-            <NuxtImg :src="src" :width="800" :height="600" densities="x1 x2" :alt="photoAlt(i)" :loading="i ? 'lazy' : 'eager'" />
-          </button>
-        </div>
-        <div class="lg-grid" :class="`is-${cells.length}`">
-          <button v-for="(src, i) in cells" :key="src" type="button" class="lg-cell" @click="show(i)">
-            <NuxtImg
-              :src="src"
-              :width="i ? 560 : 980"
-              :height="i ? 380 : 624"
-              densities="x1 x2"
-              :alt="photoAlt(i)"
-              :fetchpriority="i ? 'auto' : 'high'"
-            />
-          </button>
-        </div>
-        <button v-if="count > 1" type="button" class="lg-all" @click="show(0)">
-          <Icon name="camera" :size="17" aria-hidden="true" />
-          {{ en ? `See all ${count} photos` : `Ver las ${count} fotos` }}
+      <div v-else class="lg-strip">
+        <button v-for="(src, i) in photos" :key="src" type="button" class="lg-cell" @click="show(i)">
+          <NuxtImg
+            :src="src"
+            sizes="sm:100vw lg:100vw hero-2x:100vw"
+            densities="x1"
+            :alt="photoAlt(i)"
+            :loading="i ? 'lazy' : 'eager'"
+            :fetchpriority="i ? 'auto' : 'high'"
+          />
         </button>
-        <span v-if="count > 1" class="lg-count num" aria-hidden="true">{{ stripIndex + 1 }} / {{ count }}</span>
-      </template>
+      </div>
+      <div class="lg-over">
+        <div class="lg-row">
+          <slot name="top" />
+          <button v-if="count > 1" type="button" class="lg-all" @click="show(0)">
+            <Icon name="camera" :size="17" aria-hidden="true" />
+            {{ en ? `See all ${count} photos` : `Ver las ${count} fotos` }}
+          </button>
+        </div>
+        <div class="lg-row is-end"><slot /></div>
+      </div>
     </div>
-    <div v-if="video" class="lg-video"><YouTubeFacade :url="video" :title="name" /></div>
+
+    <div class="lg-below">
+      <slot name="below" />
+      <div v-if="thumbs.length" class="lg-thumbs">
+        <button v-for="(src, i) in thumbs" :key="src" type="button" class="lg-cell" @click="show(i + 1)">
+          <NuxtImg :src="src" :width="420" :height="280" densities="x1 x2" :alt="photoAlt(i + 1)" loading="lazy" />
+          <span v-if="i === THUMBS - 1 && hidden > 0" class="lg-rest num">+{{ hidden }}</span>
+        </button>
+      </div>
+      <div v-if="video" class="lg-video"><YouTubeFacade :url="video" :title="name" /></div>
+    </div>
 
     <dialog
       v-if="open"
@@ -112,57 +120,70 @@ onBeforeUnmount(() => { if (open.value) $lenis?.start() })
         </button>
       </template>
     </dialog>
-  </div>
+  </section>
 </template>
 
 <style scoped>
-.lg { display: grid; gap: 12px; }
-.lg.has-video { grid-template-columns: 1.6fr 1fr; }
-.lg-photos, .lg-video {
+.lg-hero {
   position: relative;
+  height: clamp(480px, 74svh, 760px);
   overflow: hidden;
-  border-radius: 18px;
-  background: var(--color-sand-deep);
+  background: var(--color-ink);
 }
-.lg-photos { aspect-ratio: 16 / 7.5; }
-.lg.has-video .lg-photos { aspect-ratio: auto; min-height: 340px; }
+.lg-hero.is-art { height: clamp(420px, 56svh, 560px); }
 .lg-art { position: absolute; inset: 0; }
+.lg-strip {
+  position: absolute; inset: 0; display: flex;
+  overflow-x: auto; overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory; scrollbar-width: none;
+}
+.lg-strip::-webkit-scrollbar { display: none; }
+.lg-strip .lg-cell { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; }
 
-.lg-grid { position: absolute; inset: 0; display: grid; gap: 8px; }
-.lg-grid.is-2 { grid-template-columns: 1fr 1fr; }
-.lg-grid.is-3 { grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; }
-.lg-grid.is-5 { grid-template-columns: 2fr 1fr 1fr; grid-template-rows: 1fr 1fr; }
-.lg-grid:is(.is-3, .is-5) .lg-cell:first-child { grid-row: 1 / 3; }
-.lg-strip { display: none; }
+/* Text sits over the photos but lets swipes and clicks through. */
+.lg-over {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 24px;
+  padding: 26px max(26px, calc((100% - 1120px) / 2 + 26px)) 84px;
+  background:
+    linear-gradient(to top, rgba(20, 14, 8, .9), rgba(20, 14, 8, .62) 32%, rgba(20, 14, 8, 0) 66%),
+    linear-gradient(to bottom, rgba(20, 14, 8, .32), rgba(20, 14, 8, 0) 26%);
+  pointer-events: none;
+}
+.lg-row { display: flex; align-items: center; justify-content: space-between; gap: 12px 32px; }
+.lg-row.is-end { flex-wrap: wrap; align-items: flex-end; }
+.lg-row :deep(a), .lg-row button { pointer-events: auto; }
 
-.lg-cell { position: relative; min-width: 0; min-height: 0; padding: 0; border: 0; background: none; cursor: zoom-in; overflow: hidden; }
+.lg-below { position: relative; max-width: 1120px; margin: -46px auto 0; padding: 0 26px; }
+.lg-thumbs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 14px; margin-top: 14px; }
+.lg-thumbs .lg-cell { aspect-ratio: 3 / 2; border-radius: 16px; }
+.lg-rest {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  background: rgba(20, 14, 8, .55); color: #fff;
+  font-family: var(--font-display); font-weight: 800; font-size: 30px;
+}
+.lg-video { position: relative; overflow: hidden; aspect-ratio: 16 / 9; margin-top: 14px; border-radius: 16px; background: var(--color-sand-deep); }
+
+.lg-cell { position: relative; min-width: 0; min-height: 0; padding: 0; border: 0; background: var(--color-sand-deep); cursor: zoom-in; overflow: hidden; }
 .lg-cell img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.lg-cell::after { content: ''; position: absolute; inset: 0; background: rgba(20, 15, 10, 0); transition: background-color .18s ease; }
-.lg-cell:focus-visible { box-shadow: none; border-radius: 0; }
-.lg-cell:focus-visible::after { box-shadow: inset 0 0 0 4px var(--color-forest), inset 0 0 0 6px var(--color-white); }
+.lg-cell:focus-visible { box-shadow: none; }
+.lg-cell:focus-visible::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 4px var(--color-forest), inset 0 0 0 7px var(--color-white); }
+.lg-strip .lg-cell:focus-visible::after { border-radius: 0; }
+.lg-thumbs img { transition: transform .3s var(--ease-out); }
 @media (hover: hover) and (pointer: fine) {
-  .lg-cell:hover::after { background: rgba(20, 15, 10, .12); }
+  .lg-thumbs .lg-cell:hover img { transform: scale(1.03); }
 }
 
 .lg-all {
-  position: absolute; right: 16px; bottom: 16px;
-  display: inline-flex; align-items: center; gap: 8px;
-  min-height: 44px; padding: 0 18px;
+  display: inline-flex; align-items: center; gap: 8px; flex: none;
+  min-height: 46px; padding: 0 18px;
   border: 0; border-radius: 999px;
   background: var(--color-white); color: var(--color-ink);
   font: inherit; font-size: 14.5px; font-weight: 700;
-  box-shadow: 0 4px 14px rgba(37, 29, 20, .28);
   cursor: pointer;
   transition: transform .16s var(--ease-out);
 }
 .lg-all:active { transform: scale(.97); }
-.lg-count {
-  display: none;
-  position: absolute; right: 12px; bottom: 12px;
-  padding: 5px 11px; border-radius: 999px;
-  background: rgba(37, 29, 20, .78); color: #fff;
-  font-size: 13px; font-weight: 700; pointer-events: none;
-}
 
 /* --- Viewer --- */
 .lg-viewer {
@@ -192,23 +213,16 @@ onBeforeUnmount(() => { if (open.value) $lenis?.start() })
 .lg-next { right: 18px; }
 
 @media (max-width: 700px) {
-  .lg.has-video { grid-template-columns: 1fr; }
-  .lg-photos, .lg.has-video .lg-photos { aspect-ratio: 4 / 3; min-height: 0; }
-  .lg-video { aspect-ratio: 16 / 9; }
-  .lg-grid, .lg-all { display: none; }
-  .lg-count { display: block; }
-  .lg-strip {
-    position: absolute; inset: 0; display: flex;
-    overflow-x: auto; overscroll-behavior-x: contain;
-    scroll-snap-type: x mandatory; scrollbar-width: none;
-  }
-  .lg-strip::-webkit-scrollbar { display: none; }
-  .lg-strip .lg-cell { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; }
+  .lg-hero { height: clamp(460px, 72svh, 640px); }
+  .lg-over { padding: 18px 20px 68px; }
+  .lg-below { margin-top: -44px; padding: 0 20px; }
+  /* The photos above are swiped instead. */
+  .lg-thumbs { display: none; }
   /* Swiping does this job on a phone. */
   .lg-prev, .lg-next { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .lg-track { scroll-behavior: auto; }
-  .lg-all { transition: none; }
+  .lg-all, .lg-thumbs img { transition: none; }
 }
 </style>

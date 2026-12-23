@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The numbers people decide on, right under the photos of any listing.
+// The numbers people decide on, right under the photos of any listing (the price is on them).
 defineProps<{ items: { label: string; value: string }[] }>()
 </script>
 
@@ -18,18 +18,17 @@ defineProps<{ items: { label: string; value: string }[] }>()
   display: flex;
   flex-wrap: wrap;
   gap: 1px;
-  margin: 18px 0 0;
-  border: 1px solid var(--color-border);
-  border-radius: 14px;
+  margin: 0;
+  border-radius: 18px;
+  box-shadow: var(--shadow-lg);
   background: var(--color-sand-deep);
   overflow: hidden;
 }
-.lf-item { flex: 1 1 140px; padding: 16px 20px; background: var(--color-white); }
+.lf-item { flex: 1 1 140px; padding: 24px 26px; background: var(--color-white); }
 .lf-item dt { margin-bottom: 4px; font-size: 13px; font-weight: 600; color: var(--color-ink-soft); }
-.lf-item dd { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: 21px; color: var(--color-ink); }
-.lf-item:first-child dd { color: var(--kc, var(--color-forest)); }
+.lf-item dd { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: 26px; line-height: 1.15; letter-spacing: -.015em; color: var(--color-ink); }
 @media (max-width: 700px) {
-  .lf-item { padding: 13px 16px; }
-  .lf-item dd { font-size: 19px; }
+  .lf-item { flex-basis: 120px; padding: 16px 18px; }
+  .lf-item dd { font-size: 21px; }
 }
 </style>

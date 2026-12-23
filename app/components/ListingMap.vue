@@ -8,14 +8,12 @@ import Icon from '~/components/Icon.vue'
 import type { PointGroup } from '~/utils/groupByDistance'
 import { BOQUETE_CENTER, formatListingPrice, kindMeta } from '#shared/utils/listings'
 
-// Explorer map: one dot per listing, coloured by kind, over satellite imagery
-// (with a switch to the street map; see addBaseLayer), plus icon pins for 360°
-// views and developments. Leaflet is loaded client-side only. Prices are not drawn
-// on the map at rest — a pill per listing piled up into an unreadable wall in
-// the denser zones — and only appear as a label over the dot on hover (of the
-// dot or its card) or selection. Approximate-location listings also get a
-// ~300 m area. Dots that would overlap at the current zoom are drawn as one
-// numbered group that opens on click.
+// Explorer map: one price pill per listing over a light street map (with a
+// switch to satellite; see addBaseLayer), plus icon pins for 360° views and
+// developments. Leaflet is loaded client-side only. Pills that would overlap at
+// the current zoom are drawn as one ("$600 +3": the lowest price and how many
+// more) that opens on click, which is what keeps the denser zones readable. Approximate-location listings also get
+// a ~300 m area.
 const props = defineProps<{
   listings: Listing[]
   selectedId: string | null
@@ -36,7 +34,7 @@ const emit = defineEmits<{ select: [id: string | null]; moved: [bbox: Bbox]; pan
 const { lang, t } = useLocale()
 const mapEl = ref<HTMLElement | null>(null)
 const ready = ref(false)
-const view = ref<BaseView>('satellite')
+const view = ref<BaseView>('map')
 const legend = computed(() => [
   ...(props.extras.panoramicPoints.length ? [{ key: 'pano', ...props.extras.legend.panoramic }] : []),
   ...(props.extras.residentials.length ? [{ key: 'res', ...props.extras.legend.residential }] : []),
@@ -60,11 +58,16 @@ const layers = new Map<string, { marker: import('leaflet').Marker; circle?: impo
 // On phones the legend would cover pins, so it starts folded there.
 const legendOpen = ref(false)
 
+// Just the amount: the period and the lot size are on the card.
+function pinPrice(l: Listing) {
+  return formatListingPrice({ ...l, sqmLot: 0 }, lang.value, true).split('/')[0]!
+}
+
 function pinHtml(l: Listing) {
   const el = document.createElement('div')
-  el.className = 'lpin'
+  el.className = 'lpin lpin--price'
   el.style.setProperty('--kc', kindMeta(l.kind).color)
-  el.innerHTML = `<span class="lpin-label">${formatListingPrice(l, lang.value, true)}</span><span class="lpin-dot"></span>`
+  el.innerHTML = `<span class="lpin-pill"><span class="lpin-dot"></span>${pinPrice(l)}</span>`
   return el
 }
 
@@ -127,7 +130,7 @@ async function setBase() {
   // The street map is muted by opacity over the sand background, not a CSS
   // filter: a filter on the tile pane made the GPU re-filter the whole pane on
   // every frame of a drag (~70% more draw time, felt as stutter while panning).
-  const layer = await addBaseLayer(L, map, { opacity: view.value === 'map' ? 0.82 : 1 }, view.value)
+  const layer = await addBaseLayer(L, map, { opacity: view.value === 'map' ? 0.72 : 1 }, view.value)
   if (request !== baseRequest || !map) {
     layer.remove()
     return
@@ -172,8 +175,12 @@ function toggleLayer({ marker, circle }: { marker: import('leaflet').Marker; cir
 }
 
 // --- Groups --------------------------------------------------------------------
-// Distance in pixels under which two dots become a group (a bubble is 32 px).
-const GROUP_RADIUS = 36
+// Distance in pixels under which two pins become a group. Pills are wide and
+// low, so vertical distances count for more (PILL_RATIO).
+const GROUP_RADIUS = 104
+const PILL_RATIO = 3
+// How far a pill keeps from an icon pin, vertically; twice that sideways.
+const ICON_CLEARANCE = 36
 // From here on nothing is grouped: listings at the same spot (two flats in one
 // building) could never be told apart by zooming, so they fan out instead.
 const FAN_ZOOM = 18
@@ -190,31 +197,49 @@ function syncGroups() {
   const fan = zoom >= FAN_ZOOM
   const points = props.listings
     .filter(l => fan || l.id !== props.selectedId)
-    .map(l => ({ item: l, ...pixel(l, zoom) }))
+    .map((l) => {
+      const { x, y } = pixel(l, zoom)
+      return { item: l, x, y: y * PILL_RATIO }
+    })
     // By id, not list order: re-sorting the list must not reshuffle the map.
     .sort((a, b) => (a.item.id < b.item.id ? -1 : 1))
   const grouped = new Set<string>()
 
-  for (const g of groupByDistance(points, fan ? 20 : GROUP_RADIUS)) {
+  let found = groupByDistance(points, GROUP_RADIUS)
+  // Stepping clear of an icon can land a pill on its neighbour: join those too.
+  for (let pass = 0; pass < 3 && !fan; pass++) {
+    const moved = found.map((g) => {
+      const free = clearOfIcons({ x: g.x, y: g.y / PILL_RATIO }, zoom)
+      return { item: g.items, x: free.x, y: free.y * PILL_RATIO }
+    })
+    found = groupByDistance(moved, GROUP_RADIUS).map(g => ({ ...g, items: g.items.flat() }))
+  }
+
+  for (const { items, x, y } of found) {
+    const g = { items, x, y: y / PILL_RATIO }
     if (fan) {
-      const ring = g.items.length > 1 ? Math.max(18, g.items.length * 4.5) : 0
+      const ring = g.items.length > 1 ? Math.max(22, g.items.length * 8) : 0
       g.items.forEach((l, i) => {
         const angle = (i / g.items.length) * 2 * Math.PI
         layers.get(l.id)?.marker.setLatLng(ring
-          ? map!.unproject([g.x + ring * Math.cos(angle), g.y + ring * Math.sin(angle)], zoom)
+          ? map!.unproject([g.x + ring * PILL_RATIO * Math.cos(angle), g.y + ring * Math.sin(angle)], zoom)
           : [l.lat, l.lng])
       })
     }
     else if (g.items.length > 1) {
       for (const l of g.items) grouped.add(l.id)
-      addGroup(clearOfIcons(g, zoom), zoom)
+      addGroup(g, zoom)
     }
   }
 
   for (const l of props.listings) {
     const layer = layers.get(l.id)
     if (!layer) continue
-    if (!fan) layer.marker.setLatLng([l.lat, l.lng])
+    if (!fan) {
+      const at = pixel(l, zoom)
+      const free = clearOfIcons(at, zoom)
+      layer.marker.setLatLng(free.x === at.x && free.y === at.y ? [l.lat, l.lng] : map.unproject([free.x, free.y], zoom))
+    }
     toggleLayer(layer, !grouped.has(l.id))
   }
   applyStates()
@@ -225,33 +250,33 @@ function pixel(l: Listing, zoom: number) {
   return { x, y }
 }
 
-// A group stands for an area, so it can step aside when a 360° or development
-// pin would cover its number. Single dots never move: they mark a real place.
-function clearOfIcons(g: PointGroup<Listing>, zoom: number): PointGroup<Listing> {
-  let { x, y } = g
+// Steps a pill aside when it would cover a 360° or development pin (or be
+// covered by it). A few pixels, so zooming in always lands on the real place;
+// from FAN_ZOOM on nothing is moved.
+function clearOfIcons({ x, y }: { x: number; y: number }, zoom: number) {
   for (const p of [...props.extras.panoramicPoints, ...props.extras.residentials]) {
     const icon = map!.project([p.lat, p.lng], zoom)
-    const distance = Math.hypot(x - icon.x, y - icon.y)
-    if (distance >= GROUP_RADIUS) continue
-    const [dx, dy] = distance ? [(x - icon.x) / distance, (y - icon.y) / distance] : [-1, 0]
-    x = icon.x + dx * GROUP_RADIUS
-    y = icon.y + dy * GROUP_RADIUS
+    const [dx, dy] = [(x - icon.x) / 2, y - icon.y]
+    const distance = Math.hypot(dx, dy)
+    if (distance >= ICON_CLEARANCE) continue
+    const [ux, uy] = distance ? [dx / distance, dy / distance] : [0, 1]
+    x = icon.x + ux * ICON_CLEARANCE * 2
+    y = icon.y + uy * ICON_CLEARANCE
   }
-  return { ...g, x, y }
+  return { x, y }
 }
 
 function addGroup(g: PointGroup<Listing>, zoom: number) {
-  const kinds = new Set(g.items.map(l => l.kind))
-  const el = document.createElement('div')
-  el.className = 'lpin lpin--group'
-  // One kind keeps its colour; a mix is neutral.
-  el.style.setProperty('--kc', kinds.size === 1 ? kindMeta(g.items[0]!.kind).color : 'var(--color-ink)')
-  const count = document.createElement('span')
-  count.className = 'lpin-count'
-  count.textContent = String(g.items.length)
-  el.append(count)
+  const cheapest = g.items.reduce((a, b) => (b.price < a.price ? b : a))
+  const el = pinHtml(cheapest)
+  el.classList.add('lpin--group')
+  const more = document.createElement('span')
+  more.className = 'lpin-more'
+  more.textContent = `+${g.items.length - 1}`
+  el.firstElementChild!.append(more)
 
-  const label = lang.value === 'en' ? `${g.items.length} properties, zoom in` : `${g.items.length} propiedades, acercar`
+  const from = formatListingPrice({ ...cheapest, sqmLot: 0 }, lang.value)
+  const label = lang.value === 'en' ? `${g.items.length} properties from ${from}, zoom in` : `${g.items.length} propiedades desde ${from}, acercar`
   const marker = L!.marker(map!.unproject([g.x, g.y], zoom), {
     icon: L!.divIcon({ html: el, className: 'lpin-wrap', iconSize: [0, 0], iconAnchor: [0, 0] }),
     keyboard: true,
@@ -308,8 +333,8 @@ function revealSelected() {
   const l = props.listings.find(x => x.id === props.selectedId)
   if (!l) return
   quiet()
-  // Keep clear of the preview card along the bottom edge.
-  map.panInside([l.lat, l.lng], { paddingTopLeft: [40, 80], paddingBottomRight: [40, 220 + (props.bottomInset ?? 0)] })
+  // Keep clear of the legend at the top and the preview card along the bottom.
+  map.panInside([l.lat, l.lng], { paddingTopLeft: [70, 130], paddingBottomRight: [60, 320 + (props.bottomInset ?? 0)] })
 }
 
 watch(() => props.listings, syncMarkers)
@@ -438,8 +463,7 @@ onBeforeUnmount(() => {
   transform: translate(-50%, -50%);
   cursor: pointer;
 }
-/* Invisible hit area a little bigger than the 16 px dot, for fingers — kept
-   modest so neighbouring dots don't steal each other's taps. */
+/* Invisible hit area a little bigger than the pin, for fingers. */
 .lpin::before {
   content: '';
   position: absolute;
@@ -450,24 +474,32 @@ onBeforeUnmount(() => {
   transform: translate(-50%, -50%);
   border-radius: 50%;
 }
-.lpin-dot {
+.lpin-pill {
   position: relative;
-  display: block;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--kc);
-  border: 2.5px solid #fff;
-  box-shadow: 0 1px 4px rgba(37,29,20,.45);
-  transition: transform .18s var(--ease-out), box-shadow .18s ease;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px 0 9px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 13.5px;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: 0 0 0 1px rgba(37,29,20,.14), 0 3px 8px rgba(37,29,20,.28);
+  transition: transform .18s var(--ease-out), background-color .15s ease, color .15s ease;
 }
-.lpin.is-hover .lpin-dot { transform: scale(1.35); }
-.lpin.is-active .lpin-dot {
-  transform: scale(1.5);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--kc) 30%, transparent), 0 2px 6px rgba(37,29,20,.45);
-}
+.lpin--price::before { width: calc(100% + 8px); height: 44px; border-radius: 22px; }
+.lpin-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--kc); }
+.lpin--price:hover .lpin-pill, .lpin--price.is-hover .lpin-pill, .lpin--price.is-active .lpin-pill { background: var(--kc); color: #fff; }
+.lpin--price:hover .lpin-dot, .lpin--price.is-hover .lpin-dot, .lpin--price.is-active .lpin-dot { background: #fff; }
+.lpin--price.is-hover .lpin-pill { transform: scale(1.1); }
+.lpin--price.is-active .lpin-pill { background: var(--color-ink); transform: scale(1.16); }
 
-/* Price label: hidden at rest, floats above the dot on hover/selection. */
+/* Name of an icon pin: floats above it on hover/selection. */
 .lpin-label {
   position: absolute;
   left: 50%;
@@ -505,29 +537,21 @@ onBeforeUnmount(() => {
 .lpin.is-hover .lpin-label,
 .lpin.is-active .lpin-label { opacity: 1; transform: translate(-50%, 0); }
 /* White on the 360° red falls short of 4.5:1. */
-.lpin--icon .lpin-label,
-.lpin.is-active .lpin-label { background: var(--color-ink); }
+.lpin--icon .lpin-label { background: var(--color-ink); }
 
 /* Several listings too close to tell apart at this zoom. */
-.lpin-count {
-  position: relative;
+.lpin--group .lpin-pill { padding-right: 4px; }
+.lpin-more {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  border: 2.5px solid #fff;
-  border-radius: 50%;
-  background: var(--kc);
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--color-ink);
   color: #fff;
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 13px;
-  line-height: 1;
-  box-shadow: 0 2px 6px rgba(37,29,20,.45);
-  transition: transform .18s var(--ease-out);
+  font-size: 12px;
 }
-.lpin--group::before { width: 40px; height: 40px; }
-.lpin--group:hover .lpin-count, .lpin--group.is-hover .lpin-count { transform: scale(1.2); }
 
 /* Icon pins: round for 360° views, square for developments. */
 .lpin-icon {
@@ -547,7 +571,7 @@ onBeforeUnmount(() => {
 .lpin--icon::before { width: 44px; height: 44px; }
 .lpin--icon:hover .lpin-icon, .lpin--icon.is-active .lpin-icon { transform: scale(1.15); }
 .lpin-wrap:focus-visible { outline: none; }
-.lpin-wrap:focus-visible .lpin-icon, .lpin-wrap:focus-visible .lpin-dot, .lpin-wrap:focus-visible .lpin-count { box-shadow: 0 0 0 4px var(--color-ink), 0 0 0 6px #fff; }
+.lpin-wrap:focus-visible .lpin-icon, .lpin-wrap:focus-visible .lpin-pill { box-shadow: 0 0 0 4px var(--color-ink), 0 0 0 6px #fff; }
 .lpin-wrap:focus-visible .lpin-label { opacity: 1; transform: translate(-50%, 0); }
 
 .lmap-legend, .lmap-legend-toggle, .lmap-view {
@@ -580,6 +604,6 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lpin-label, .lpin-dot, .lpin-icon, .lpin-count, .lmap-legend-toggle svg { transition: none; }
+  .lpin-label, .lpin-pill, .lpin-icon, .lmap-legend-toggle svg { transition: none; }
 }
 </style>

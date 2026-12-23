@@ -570,7 +570,8 @@ const resultsLabel = computed(() => {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(380px, 460px) 1fr;
+  /* Two columns of cards from ~1180px, however wide the screen. */
+  grid-template-columns: clamp(400px, 52%, 840px) minmax(0, 1fr);
 }
 .ex-list {
   display: flex;
@@ -584,7 +585,7 @@ const resultsLabel = computed(() => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 20px 10px;
+  padding: 18px 20px 12px;
 }
 .ex-handle { display: none; }
 .ex-count {
@@ -593,14 +594,14 @@ const resultsLabel = computed(() => {
   white-space: nowrap;
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 18px;
-  letter-spacing: -.01em;
+  font-size: 24px;
+  letter-spacing: -.02em;
   color: var(--color-ink);
 }
 .ex-sort { min-width: 0; }
 .ex-sort select { width: 100%; text-overflow: ellipsis; font-size: 13.5px; min-height: 40px; }
 .ex-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 24px; }
-.ex-cards { display: flex; flex-direction: column; gap: 10px; }
+.ex-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 18px; }
 .ex-empty { padding: 32px 4px; text-align: center; color: var(--color-ink-soft); font-size: 14.5px; }
 .ex-empty p { margin: 0 0 6px; }
 .ex-empty-title { font-family: var(--font-display); font-weight: 700; font-size: 17px; color: var(--color-ink); }
@@ -656,6 +657,7 @@ const resultsLabel = computed(() => {
   .ex-kinds::-webkit-scrollbar { display: none; }
   .ex-filters { display: none; }
   .ex-more { display: inline-flex; }
+  .ex-count { font-size: 20px; }
   .ex-applied { padding: 0 16px 10px; }
   /* Under 16px iOS zooms the page when the select is focused. */
   .ex-sort select { font-size: 16px; }

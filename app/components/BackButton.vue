@@ -23,5 +23,5 @@ function goBack(e: MouseEvent) {
 </template>
 
 <style scoped>
-.back-btn { padding: 14px 24px 14px 20px; margin-bottom: 22px; }
+.back-btn { padding: 14px 24px 14px 20px; }
 </style>
