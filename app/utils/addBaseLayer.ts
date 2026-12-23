@@ -20,8 +20,8 @@ function tileLanguage() {
   return document.documentElement.lang === 'en' ? 'en-US' : 'es-419'
 }
 
-function googleSession(key: string, language: string, view: BaseView) {
-  const id = `${view}:${language}`
+function googleSession(key: string, language: string, view: BaseView, muted: boolean) {
+  const id = `${view}:${language}:${muted}`
   let session = sessions.get(id)
   if (!session) {
     session = fetch(`${GOOGLE_TILE_ORIGIN}/v1/createSession?key=${key}`, {
@@ -29,6 +29,7 @@ function googleSession(key: string, language: string, view: BaseView) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         ...(view === 'satellite' ? { mapType: 'satellite', layerTypes: ['layerRoadmap'] } : { mapType: 'roadmap' }),
+        ...(muted ? { styles: [{ stylers: [{ saturation: -85 }, { lightness: 20 }] }] } : {}),
         language,
         region: 'PA',
       }),
@@ -116,9 +117,44 @@ function keepGoogleAttribution(map: Leaflet.Map, layer: Leaflet.TileLayer, sessi
   schedule()
 }
 
-export async function addBaseLayer(L: typeof Leaflet, map: Leaflet.Map, opts: Leaflet.TileLayerOptions = {}, view: BaseView = 'map'): Promise<Leaflet.Layer> {
+// The street map almost without colour, so what is drawn on top stands out.
+// Each tile is recoloured once, on a canvas, when it arrives: a CSS filter on
+// the tile pane is re-applied on every frame of a drag, which felt as stutter.
+function mutedTiles(L: typeof Leaflet, opts: Leaflet.TileLayerOptions) {
+  const Muted = L.TileLayer.extend({
+    createTile(this: Leaflet.TileLayer, coords: Leaflet.Coords, done: Leaflet.DoneCallback) {
+      const tile = document.createElement('canvas') as HTMLCanvasElement & { complete?: boolean }
+      const { x, y } = this.getTileSize()
+      tile.width = x
+      tile.height = y
+      const img = new Image()
+      img.crossOrigin = 'anonymous'
+      img.onload = () => {
+        const ctx = tile.getContext('2d')!
+        ctx.drawImage(img, 0, 0, x, y)
+        ctx.globalCompositeOperation = 'saturation'
+        ctx.globalAlpha = 0.86
+        ctx.fillStyle = '#808080'
+        ctx.fillRect(0, 0, x, y)
+        ctx.globalCompositeOperation = 'source-over'
+        ctx.globalAlpha = 0.5
+        ctx.fillStyle = '#F7F4EE'
+        ctx.fillRect(0, 0, x, y)
+        // Leaflet drops tiles that are not `complete` when the zoom changes.
+        tile.complete = true
+        done(undefined, tile)
+      }
+      img.onerror = () => done(new Error('tile'), tile)
+      img.src = this.getTileUrl(coords)
+      return tile
+    },
+  }) as unknown as new (url: string, opts: Leaflet.TileLayerOptions) => Leaflet.TileLayer
+  return new Muted(MAP_TILES.url, { attribution: MAP_TILES.attribution, maxZoom: MAP_TILES.maxZoom, ...opts })
+}
+
+export async function addBaseLayer(L: typeof Leaflet, map: Leaflet.Map, opts: Leaflet.TileLayerOptions = {}, view: BaseView | 'muted' = 'map'): Promise<Leaflet.Layer> {
   const key = useRuntimeConfig().public.googleMapsKey as string
-  const session = key ? await googleSession(key, tileLanguage(), view) : null
+  const session = key ? await googleSession(key, tileLanguage(), view === 'satellite' ? view : 'map', view === 'muted') : null
   if (session) {
     const layer = L.tileLayer(`${GOOGLE_TILE_ORIGIN}/v1/2dtiles/{z}/{x}/{y}?session=${session}&key=${key}`, {
       attribution: `Map data ©${new Date().getFullYear()} Google`,
@@ -137,5 +173,6 @@ export async function addBaseLayer(L: typeof Leaflet, map: Leaflet.Map, opts: Le
       L.tileLayer(labelsUrl, { maxNativeZoom, maxZoom, zIndex: 2 }),
     ]).addTo(map)
   }
+  if (view === 'muted') return mutedTiles(L, opts).addTo(map)
   return L.tileLayer(MAP_TILES.url, { attribution: MAP_TILES.attribution, maxZoom: MAP_TILES.maxZoom, ...opts }).addTo(map)
 }

@@ -4,7 +4,7 @@ import type { ListingKind, ListingSummary } from '#shared/types/content'
 import type { Bbox, MapView } from '~/composables/useListingFilters'
 import { mainMapData } from '#shared/map'
 import { BOQUETE_ZONES } from '#shared/utils/constants'
-import { LISTING_KINDS, PRICE_STEPS, SATELLITE_TILE_ORIGIN } from '#shared/utils/listings'
+import { LISTING_KINDS, MAP_TILE_ORIGIN, PRICE_STEPS } from '#shared/utils/listings'
 
 usePageSeo({
   title: 'Propiedades en Boquete · MIKA Homes',
@@ -17,7 +17,7 @@ usePageSeo({
 // the HTML and start downloading Leaflet while the page hydrates instead of
 // after the map mounts. (Not preloading the cards' placeholder art: it isn't
 // the LCP and, at high priority, it competed with the critical CSS.)
-useHead({ link: [{ rel: 'preconnect', href: useRuntimeConfig().public.googleMapsKey ? GOOGLE_TILE_ORIGIN : SATELLITE_TILE_ORIGIN }] })
+useHead({ link: [{ rel: 'preconnect', href: useRuntimeConfig().public.googleMapsKey ? GOOGLE_TILE_ORIGIN : MAP_TILE_ORIGIN, crossorigin: 'anonymous' }] })
 if (import.meta.client) void loadLeaflet()
 
 const { lang, t } = useLocale()
@@ -350,6 +350,12 @@ const resultsLabel = computed(() => {
           <button type="button" class="ex-clear" @click="clearAll">{{ lang === 'en' ? 'Clear all' : 'Limpiar todo' }}</button>
         </div>
 
+        <!-- What is picked on the map; on phones it floats over the map instead -->
+        <div v-if="!isMobile && (selected || residential)" class="ex-pick">
+          <ListingSpotlight v-if="selected" :listing="selected" @close="selectedId = null" />
+          <ResidentialCard v-else-if="residential" :residential="residential" @close="residentialId = null" @tour="showTour(residential.id)" />
+        </div>
+
         <div ref="scrollEl" class="ex-scroll" data-lenis-prevent>
           <div v-if="results.length" class="ex-cards">
             <ListingCard
@@ -401,10 +407,10 @@ const resultsLabel = computed(() => {
         </button>
 
         <Transition name="ex-preview">
-          <div v-if="selected" class="ex-preview">
+          <div v-if="isMobile && selected" class="ex-preview">
             <ListingCard :listing="selected" variant="preview" @close="selectedId = null" />
           </div>
-          <div v-else-if="residential" class="ex-preview">
+          <div v-else-if="isMobile && residential" class="ex-preview">
             <ResidentialCard :residential="residential" @close="residentialId = null" @tour="showTour(residential.id)" />
           </div>
         </Transition>
@@ -445,6 +451,9 @@ const resultsLabel = computed(() => {
 }
 
 .explorer {
+  /* The results panel: two columns of cards from ~1180px. */
+  --panel: clamp(400px, 52%, 840px);
+  position: relative;
   display: flex;
   flex-direction: column;
   height: calc(100dvh - 82px);
@@ -455,18 +464,20 @@ const resultsLabel = computed(() => {
 .explorer button, .explorer select { touch-action: manipulation; }
 
 /* --- Toolbar --- */
+/* Floats over the map; the gaps between controls still drag it. */
 .ex-toolbar {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  right: calc(var(--panel) + 16px);
+  z-index: 3;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px 20px;
+  gap: 10px;
   flex-wrap: wrap;
-  padding: 12px 20px;
-  background: var(--color-sand);
-  border-bottom: 1px solid var(--color-border);
-  position: relative;
-  z-index: 3;
+  pointer-events: none;
 }
+.ex-toolbar > * > * { pointer-events: auto; }
 .ex-kinds, .ex-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ex-kind {
   display: inline-flex;
@@ -475,7 +486,8 @@ const resultsLabel = computed(() => {
   min-height: 42px;
   padding: 0 15px;
   border-radius: 999px;
-  border: 1px solid var(--color-border);
+  border: 1px solid transparent;
+  box-shadow: 0 2px 10px rgba(37, 29, 20, .14);
   background: var(--color-white);
   color: var(--color-ink);
   font: inherit;
@@ -509,6 +521,7 @@ const resultsLabel = computed(() => {
   cursor: pointer;
 }
 .ex-select select:focus-visible, .ex-sort select:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.ex-filters select { border-color: transparent; box-shadow: 0 2px 10px rgba(37, 29, 20, .14); }
 .ex-select select.is-set { border-color: var(--color-forest); box-shadow: inset 0 0 0 1px var(--color-forest); }
 .ex-more {
   display: none;
@@ -570,16 +583,22 @@ const resultsLabel = computed(() => {
   flex: 1;
   min-height: 0;
   display: grid;
-  /* Two columns of cards from ~1180px, however wide the screen. */
-  grid-template-columns: clamp(400px, 52%, 840px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) var(--panel);
 }
 .ex-list {
   display: flex;
   flex-direction: column;
   min-height: 0;
   background: var(--color-sand);
-  border-right: 1px solid var(--color-border);
+  position: relative;
+  z-index: 1;
+  grid-area: 1 / 2;
+  /* Its rounded edge overlaps the map. */
+  margin-left: -24px;
+  border-radius: 24px 0 0 24px;
+  box-shadow: -8px 0 24px -12px rgba(37, 29, 20, .3);
 }
+.ex-pick { flex: none; padding: 2px 20px 16px; }
 .ex-list-head {
   display: flex;
   align-items: center;
@@ -606,12 +625,13 @@ const resultsLabel = computed(() => {
 .ex-empty p { margin: 0 0 6px; }
 .ex-empty-title { font-family: var(--font-display); font-weight: 700; font-size: 17px; color: var(--color-ink); }
 
-.ex-map { position: relative; min-width: 0; min-height: 0; }
+.ex-map { position: relative; isolation: isolate; grid-area: 1 / 1; min-width: 0; min-height: 0; }
 .ex-map-fallback { width: 100%; height: 100%; background: var(--color-sand-deep); }
 .ex-search-area {
   position: absolute;
-  top: 14px;
-  left: 50%;
+  bottom: 96px;
+  left: calc(50% - 12px);
+  white-space: nowrap;
   transform: translateX(-50%);
   z-index: 500;
   display: inline-flex;
@@ -620,8 +640,8 @@ const resultsLabel = computed(() => {
   padding: 10px 16px;
   border: none;
   border-radius: 999px;
-  background: var(--color-ink);
-  color: var(--color-sand);
+  background: var(--color-forest);
+  color: var(--color-white);
   font: inherit;
   font-size: 14px;
   font-weight: 700;
@@ -639,9 +659,24 @@ const resultsLabel = computed(() => {
 .ex-preview-enter-active, .ex-preview-leave-active { transition: opacity .2s ease, transform .25s var(--ease-out); }
 .ex-preview-enter-from, .ex-preview-leave-to { opacity: 0; transform: translateY(10px); }
 
+/* Small laptops: the four kinds fit in one row over the map. */
+@media (min-width: 881px) and (max-width: 1240px) {
+  .explorer { --panel: clamp(400px, 46%, 840px); }
+  .ex-kind { gap: 6px; padding: 0 12px; font-size: 13.5px; }
+  .ex-kind-count { display: none; }
+  .ex-kinds { gap: 6px; }
+}
+
 /* --- Mobile: map fills the screen, results become a bottom sheet --- */
 @media (max-width: 880px) {
-  .ex-toolbar { flex-wrap: nowrap; gap: 10px; padding: 10px 16px 10px 0; }
+  .ex-toolbar {
+    position: relative; inset: auto; flex-wrap: nowrap; padding: 10px 16px 10px 0;
+    background: var(--color-sand); border-bottom: 1px solid var(--color-border); pointer-events: auto;
+  }
+  .ex-kind { box-shadow: none; border-color: var(--color-border); }
+  .ex-kind.is-active { border-color: transparent; }
+  .ex-search-area { bottom: auto; top: 14px; left: 50%; }
+  .ex-pick { display: none; }
   .ex-kinds {
     flex: 1;
     flex-wrap: nowrap;
@@ -671,7 +706,7 @@ const resultsLabel = computed(() => {
     top: 0;
     height: 100%;
     z-index: 600;
-    border-right: none;
+    margin: 0;
     border-radius: 18px 18px 0 0;
     box-shadow: 0 -6px 20px -6px rgba(37,29,20,.3);
     transition: transform .32s var(--ease-out);

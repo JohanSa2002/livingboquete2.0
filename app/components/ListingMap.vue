@@ -8,12 +8,13 @@ import Icon from '~/components/Icon.vue'
 import type { PointGroup } from '~/utils/groupByDistance'
 import { BOQUETE_CENTER, formatListingPrice, kindMeta } from '#shared/utils/listings'
 
-// Explorer map: one price pill per listing over a light street map (with a
-// switch to satellite; see addBaseLayer), plus icon pins for 360° views and
-// developments. Leaflet is loaded client-side only. Pills that would overlap at
-// the current zoom are drawn as one ("$600 +3": the lowest price and how many
-// more) that opens on click, which is what keeps the denser zones readable. Approximate-location listings also get
-// a ~300 m area.
+// Explorer map: every listing is a dot on its place with its price floating
+// above, over a nearly colourless street map (with a switch to satellite; see
+// addBaseLayer), plus icon pins for 360° views and developments. Leaflet is
+// loaded client-side only. Prices that would overlap at the current zoom become
+// one ("desde $600" over a circle with how many there are) that opens on click,
+// which is what keeps the denser zones readable. Approximate-location listings
+// also get a ~300 m area.
 const props = defineProps<{
   listings: Listing[]
   selectedId: string | null
@@ -54,6 +55,14 @@ defineExpose({
   },
 })
 let ro: ResizeObserver | null = null
+// Same breakpoint as the explorer: there the sheet covers the map's bottom.
+let compact = false
+let zoomControl: import('leaflet').Control.Zoom | null = null
+let mq: MediaQueryList | null = null
+function syncCompact() {
+  compact = !!mq?.matches
+  zoomControl?.setPosition(compact ? 'topright' : 'bottomleft')
+}
 const layers = new Map<string, { marker: import('leaflet').Marker; circle?: import('leaflet').Circle; el: HTMLElement }>()
 // On phones the legend would cover pins, so it starts folded there.
 const legendOpen = ref(false)
@@ -67,7 +76,7 @@ function pinHtml(l: Listing) {
   const el = document.createElement('div')
   el.className = 'lpin lpin--price'
   el.style.setProperty('--kc', kindMeta(l.kind).color)
-  el.innerHTML = `<span class="lpin-pill"><span class="lpin-dot"></span>${pinPrice(l)}</span>`
+  el.innerHTML = `<span class="lpin-pill">${pinPrice(l)}</span><span class="lpin-dot"></span>`
   return el
 }
 
@@ -127,10 +136,7 @@ let baseRequest = 0
 async function setBase() {
   if (!L || !map) return
   const request = ++baseRequest
-  // The street map is muted by opacity over the sand background, not a CSS
-  // filter: a filter on the tile pane made the GPU re-filter the whole pane on
-  // every frame of a drag (~70% more draw time, felt as stutter while panning).
-  const layer = await addBaseLayer(L, map, { opacity: view.value === 'map' ? 0.72 : 1 }, view.value)
+  const layer = await addBaseLayer(L, map, {}, view.value === 'map' ? 'muted' : 'satellite')
   if (request !== baseRequest || !map) {
     layer.remove()
     return
@@ -175,12 +181,15 @@ function toggleLayer({ marker, circle }: { marker: import('leaflet').Marker; cir
 }
 
 // --- Groups --------------------------------------------------------------------
-// Distance in pixels under which two pins become a group. Pills are wide and
-// low, so vertical distances count for more (PILL_RATIO).
+// Distance in pixels under which two pins become a group. A price with its dot
+// is wider than tall, so vertical distances count for more (PIN_RATIO).
 const GROUP_RADIUS = 104
-const PILL_RATIO = 3
-// How far a pill keeps from an icon pin, vertically; twice that sideways.
-const ICON_CLEARANCE = 36
+const PIN_RATIO = 1.65
+// Half the room a pin and an icon pin need between them, across and down. The
+// pin's middle is above its dot (PIN_RISE), since the price floats over it.
+const CLEAR_X = 64
+const CLEAR_Y = 48
+const PIN_RISE = 18
 // From here on nothing is grouped: listings at the same spot (two flats in one
 // building) could never be told apart by zooming, so they fan out instead.
 const FAN_ZOOM = 18
@@ -199,7 +208,7 @@ function syncGroups() {
     .filter(l => fan || l.id !== props.selectedId)
     .map((l) => {
       const { x, y } = pixel(l, zoom)
-      return { item: l, x, y: y * PILL_RATIO }
+      return { item: l, x, y: y * PIN_RATIO }
     })
     // By id, not list order: re-sorting the list must not reshuffle the map.
     .sort((a, b) => (a.item.id < b.item.id ? -1 : 1))
@@ -209,26 +218,27 @@ function syncGroups() {
   // Stepping clear of an icon can land a pill on its neighbour: join those too.
   for (let pass = 0; pass < 3 && !fan; pass++) {
     const moved = found.map((g) => {
-      const free = clearOfIcons({ x: g.x, y: g.y / PILL_RATIO }, zoom)
-      return { item: g.items, x: free.x, y: free.y * PILL_RATIO }
+      if (g.items.length === 1) return { item: g.items, x: g.x, y: g.y }
+      const free = clearOfIcons({ x: g.x, y: g.y / PIN_RATIO }, zoom)
+      return { item: g.items, x: free.x, y: free.y * PIN_RATIO }
     })
     found = groupByDistance(moved, GROUP_RADIUS).map(g => ({ ...g, items: g.items.flat() }))
   }
 
   for (const { items, x, y } of found) {
-    const g = { items, x, y: y / PILL_RATIO }
+    const g = { items, x, y: y / PIN_RATIO }
     if (fan) {
-      const ring = g.items.length > 1 ? Math.max(22, g.items.length * 8) : 0
+      const ring = g.items.length > 1 ? Math.max(28, g.items.length * 11) : 0
       g.items.forEach((l, i) => {
         const angle = (i / g.items.length) * 2 * Math.PI
         layers.get(l.id)?.marker.setLatLng(ring
-          ? map!.unproject([g.x + ring * PILL_RATIO * Math.cos(angle), g.y + ring * Math.sin(angle)], zoom)
+          ? map!.unproject([g.x + ring * PIN_RATIO * Math.cos(angle), g.y + ring * Math.sin(angle)], zoom)
           : [l.lat, l.lng])
       })
     }
     else if (g.items.length > 1) {
       for (const l of g.items) grouped.add(l.id)
-      addGroup(g, zoom)
+      addGroup({ ...g, ...clearOfIcons(g, zoom) }, zoom)
     }
   }
 
@@ -236,10 +246,14 @@ function syncGroups() {
     const layer = layers.get(l.id)
     if (!layer) continue
     if (!fan) {
+      layer.marker.setLatLng([l.lat, l.lng])
+      // The dot marks the place, so it never moves; next to an icon pin the
+      // price waits for a closer zoom, a hover or a selection.
       const at = pixel(l, zoom)
       const free = clearOfIcons(at, zoom)
-      layer.marker.setLatLng(free.x === at.x && free.y === at.y ? [l.lat, l.lng] : map.unproject([free.x, free.y], zoom))
+      layer.el.classList.toggle('is-quiet', free.x !== at.x || free.y !== at.y)
     }
+    else layer.el.classList.remove('is-quiet')
     toggleLayer(layer, !grouped.has(l.id))
   }
   applyStates()
@@ -250,18 +264,18 @@ function pixel(l: Listing, zoom: number) {
   return { x, y }
 }
 
-// Steps a pill aside when it would cover a 360° or development pin (or be
-// covered by it). A few pixels, so zooming in always lands on the real place;
-// from FAN_ZOOM on nothing is moved.
+// A group stands for an area, so it can step aside when it would cover a 360°
+// or development pin (or be covered by it).
 function clearOfIcons({ x, y }: { x: number; y: number }, zoom: number) {
   for (const p of [...props.extras.panoramicPoints, ...props.extras.residentials]) {
     const icon = map!.project([p.lat, p.lng], zoom)
-    const [dx, dy] = [(x - icon.x) / 2, y - icon.y]
+    const [dx, dy] = [(x - icon.x) / CLEAR_X, (y - PIN_RISE - icon.y) / CLEAR_Y]
     const distance = Math.hypot(dx, dy)
-    if (distance >= ICON_CLEARANCE) continue
+    if (distance >= 1) continue
     const [ux, uy] = distance ? [dx / distance, dy / distance] : [0, 1]
-    x = icon.x + ux * ICON_CLEARANCE * 2
-    y = icon.y + uy * ICON_CLEARANCE
+    // Just past the edge, or rounding would find it too close again.
+    x = icon.x + ux * CLEAR_X * 1.01
+    y = icon.y + uy * CLEAR_Y * 1.01 + PIN_RISE
   }
   return { x, y }
 }
@@ -270,10 +284,10 @@ function addGroup(g: PointGroup<Listing>, zoom: number) {
   const cheapest = g.items.reduce((a, b) => (b.price < a.price ? b : a))
   const el = pinHtml(cheapest)
   el.classList.add('lpin--group')
-  const more = document.createElement('span')
-  more.className = 'lpin-more'
-  more.textContent = `+${g.items.length - 1}`
-  el.firstElementChild!.append(more)
+  // One kind keeps its colour; a mix is neutral.
+  if (g.items.some(l => l.kind !== cheapest.kind)) el.style.setProperty('--kc', 'var(--color-ink)')
+  el.firstElementChild!.prepend(Object.assign(document.createElement('small'), { textContent: lang.value === 'en' ? 'from ' : 'desde ' }))
+  el.lastElementChild!.textContent = String(g.items.length)
 
   const from = formatListingPrice({ ...cheapest, sqmLot: 0 }, lang.value)
   const label = lang.value === 'en' ? `${g.items.length} properties from ${from}, zoom in` : `${g.items.length} propiedades desde ${from}, acercar`
@@ -284,6 +298,12 @@ function addGroup(g: PointGroup<Listing>, zoom: number) {
     riseOnHover: true,
     zIndexOffset: 100,
   }).addTo(map!)
+  // Next to the selected listing, only the circle: its price would be covered.
+  const active = props.listings.find(l => l.id === props.selectedId)
+  if (active) {
+    const at = pixel(active, zoom)
+    el.classList.toggle('is-quiet', Math.abs(at.x - g.x) < 100 && Math.abs(at.y - g.y) < 60)
+  }
   marker.getElement()?.setAttribute('aria-label', label)
   onActivate(marker, () => openGroup(g.items))
   groups.push({ ids: new Set(g.items.map(l => l.id)), marker, el })
@@ -316,6 +336,12 @@ function applyStates() {
   for (const { ids, el } of groups) el.classList.toggle('is-hover', !!props.hoveredId && ids.has(props.hoveredId))
 }
 
+// What covers the map: on desktop the floating filters above and the controls
+// below; on phones the results sheet.
+function padding() {
+  return compact ? { top: 70, bottom: 40 + (props.bottomInset ?? 0) } : { top: 140, bottom: 50 }
+}
+
 function fitToResults() {
   if (!L || !map) return
   quiet()
@@ -324,8 +350,8 @@ function fitToResults() {
     return
   }
   const bounds = L.latLngBounds(props.listings.map(l => [l.lat, l.lng] as [number, number]))
-  const inset = props.bottomInset ?? 0
-  map.fitBounds(bounds, { paddingTopLeft: [56, 56], paddingBottomRight: [56, 56 + inset], maxZoom: 15 })
+  const pad = padding()
+  map.fitBounds(bounds, { paddingTopLeft: [60, pad.top], paddingBottomRight: [70, pad.bottom], maxZoom: 15 })
 }
 
 function revealSelected() {
@@ -333,8 +359,9 @@ function revealSelected() {
   const l = props.listings.find(x => x.id === props.selectedId)
   if (!l) return
   quiet()
-  // Keep clear of the legend at the top and the preview card along the bottom.
-  map.panInside([l.lat, l.lng], { paddingTopLeft: [70, 130], paddingBottomRight: [60, 320 + (props.bottomInset ?? 0)] })
+  const pad = padding()
+  // Also clear of the preview card on phones and of "search this area" on desktop.
+  map.panInside([l.lat, l.lng], { paddingTopLeft: [70, compact ? 150 : 170], paddingBottomRight: [90, pad.bottom + (compact ? 280 : 110)] })
 }
 
 watch(() => props.listings, syncMarkers)
@@ -353,7 +380,10 @@ onMounted(async () => {
     L = await loadLeaflet()
     map = L.map(mapEl.value, { zoomControl: false, scrollWheelZoom: true, attributionControl: true })
       .setView(props.initialView ?? BOQUETE_CENTER, props.initialView?.zoom ?? 13)
-    L.control.zoom({ position: 'topright' }).addTo(map)
+    zoomControl = L.control.zoom().addTo(map)
+    mq = window.matchMedia('(max-width: 880px)')
+    mq.addEventListener('change', syncCompact)
+    syncCompact()
     void setBase()
 
     map.on('click', () => {
@@ -390,6 +420,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   ro?.disconnect()
+  mq?.removeEventListener('change', syncCompact)
   map?.remove()
   map = null
   layers.clear()
@@ -451,6 +482,7 @@ onBeforeUnmount(() => {
 /* The bottom controls (attribution, Google logo) sit above the mobile results
    sheet instead of under it. */
 .lmap .leaflet-bottom { bottom: var(--lmap-inset, 0px); }
+@media (min-width: 881px) { .lmap .leaflet-right { right: 26px; } }
 .lmap .leaflet-control-attribution { font-size: 10px; background: rgba(245,240,232,.85); }
 .lmap .leaflet-bar { border: none; box-shadow: 0 2px 8px rgba(37,29,20,.2); }
 .lmap .leaflet-bar a { background: var(--color-white); color: var(--color-ink); border-color: var(--color-border-soft); }
@@ -474,30 +506,59 @@ onBeforeUnmount(() => {
   transform: translate(-50%, -50%);
   border-radius: 50%;
 }
+/* A price with its dot: the dot sits on the place, the price floats above. */
+.lpin--price { display: grid; place-items: center; width: 0; height: 0; transform: none; }
+.lpin--price::before { left: 0; top: -18px; width: 84px; height: 56px; border-radius: 16px; }
 .lpin-pill {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  position: absolute;
+  bottom: 13px;
   height: 30px;
-  padding: 0 11px 0 9px;
-  border-radius: 999px;
+  padding: 0 12px;
+  border-radius: 9px;
   background: #fff;
   color: var(--color-ink);
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 13.5px;
-  line-height: 1;
+  font-size: 14px;
+  line-height: 30px;
   white-space: nowrap;
-  box-shadow: 0 0 0 1px rgba(37,29,20,.14), 0 3px 8px rgba(37,29,20,.28);
-  transition: transform .18s var(--ease-out), background-color .15s ease, color .15s ease;
+  box-shadow: 0 0 0 1px rgba(37,29,20,.08), 0 4px 12px rgba(37,29,20,.2);
+  transform-origin: 50% 100%;
+  transition: transform .18s var(--ease-out), opacity .15s ease, background-color .15s ease, color .15s ease;
 }
-.lpin--price::before { width: calc(100% + 8px); height: 44px; border-radius: 22px; }
-.lpin-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--kc); }
+.lpin-pill small { font-size: 12.5px; font-weight: 600; }
+.lpin-pill::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  border-radius: 0 0 2px;
+  background: inherit;
+  transform: rotate(45deg);
+}
+.lpin-dot {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--kc);
+  color: #fff;
+  box-shadow: 0 1px 4px rgba(37,29,20,.4);
+}
+.lpin--group .lpin-dot { width: 28px; height: 28px; font-family: var(--font-display); font-weight: 800; font-size: 13px; line-height: 1; }
+.lpin--group .lpin-pill { bottom: 21px; }
+.lpin--group::before { top: -18px; width: 100px; height: 70px; }
+.lpin--price.is-quiet::before { top: 0; width: 28px; height: 28px; }
+.lpin--price.is-quiet:not(.is-active, .is-hover, :hover) .lpin-pill { opacity: 0; pointer-events: none; }
 .lpin--price:hover .lpin-pill, .lpin--price.is-hover .lpin-pill, .lpin--price.is-active .lpin-pill { background: var(--kc); color: #fff; }
-.lpin--price:hover .lpin-dot, .lpin--price.is-hover .lpin-dot, .lpin--price.is-active .lpin-dot { background: #fff; }
-.lpin--price.is-hover .lpin-pill { transform: scale(1.1); }
-.lpin--price.is-active .lpin-pill { background: var(--color-ink); transform: scale(1.16); }
+.lpin--price.is-hover .lpin-pill { transform: scale(1.08); }
+.lpin--price.is-active .lpin-pill { transform: scale(1.16); }
 
 /* Name of an icon pin: floats above it on hover/selection. */
 .lpin-label {
@@ -539,20 +600,6 @@ onBeforeUnmount(() => {
 /* White on the 360° red falls short of 4.5:1. */
 .lpin--icon .lpin-label { background: var(--color-ink); }
 
-/* Several listings too close to tell apart at this zoom. */
-.lpin--group .lpin-pill { padding-right: 4px; }
-.lpin-more {
-  display: grid;
-  place-items: center;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--color-ink);
-  color: #fff;
-  font-size: 12px;
-}
-
 /* Icon pins: round for 360° views, square for developments. */
 .lpin-icon {
   position: relative;
@@ -584,12 +631,14 @@ onBeforeUnmount(() => {
   font-weight: 600;
   box-shadow: 0 2px 8px rgba(37,29,20,.25);
 }
-.lmap-legend { top: 12px; left: 12px; display: grid; gap: 6px; margin: 0; padding: 9px 13px 9px 9px; list-style: none; }
+.lmap-legend { display: grid; gap: 6px; margin: 0; padding: 9px 13px 9px 9px; list-style: none; }
 .lmap-legend li { display: flex; align-items: center; gap: 8px; }
 .lmap-legend .lpin-icon { width: 24px; height: 24px; border-width: 0; box-shadow: none; }
 .lmap-legend .lpin-icon.is-res { border-radius: 7px; }
-/* Right under the zoom buttons. */
-.lmap-view { top: 84px; right: 10px; }
+/* Bottom row on desktop, clear of the filters floating above; the results
+   panel rounds over the map's right edge. */
+.lmap-legend { top: auto; left: auto; right: 38px; bottom: 34px; }
+.lmap-view { left: 54px; bottom: 10px; }
 .lmap-view, .lmap-legend-toggle { align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 0; font-family: inherit; cursor: pointer; }
 .lmap-view { display: inline-flex; }
 .lmap-legend-toggle { display: none; }
@@ -599,7 +648,9 @@ onBeforeUnmount(() => {
   .lmap-legend-toggle { display: inline-flex; top: 66px; left: 12px; }
   .lmap-legend-toggle svg { transition: transform .18s var(--ease-out); }
   .lmap-legend-toggle.is-open svg { transform: rotate(180deg); }
-  .lmap-legend { display: none; top: 112px; }
+  .lmap-legend { display: none; inset: 112px auto auto 12px; }
+  /* Right under the zoom buttons. */
+  .lmap-view { inset: 84px 10px auto auto; }
   .lmap-legend.is-open { display: grid; }
 }
 

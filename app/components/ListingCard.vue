@@ -27,13 +27,7 @@ const typeLabel = computed(() => {
   return l.value.kind === 'rent' ? label.replace(/ (en alquiler|for rent)$/, '') : label
 })
 
-const waHref = computed(() => {
-  const digits = (l.value.contact?.phone ?? '').replace(/\D/g, '')
-  const msg = lang.value === 'en'
-    ? `Hi! I'm interested in "${t(l.value.name)}" (${l.value.id}). Could we schedule a visit?`
-    : `¡Hola! Me interesa "${t(l.value.name)}" (${l.value.id}). ¿Podemos agendar una visita?`
-  return digits ? `https://wa.me/${digits}?text=${encodeURIComponent(msg)}` : ''
-})
+const waHref = computed(() => listingWhatsApp(l.value, lang.value))
 </script>
 
 <template>
