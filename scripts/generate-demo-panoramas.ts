@@ -58,7 +58,44 @@ function svg(sceneId: string, name: string) {
   </svg>`
 }
 
+// Outdoor placeholders for the 360° views of the properties map.
+const VIEWS = [
+  { id: 'centro', name: 'Centro de Boquete', hills: '#5d7f4e', ground: '#8d8778' },
+  { id: 'mirador', name: 'Mirador del Valle', hills: '#3f6b45', ground: '#587a3d' },
+]
+
+// Ridges are sums of whole sine periods, so both edges of the image meet.
+function ridge(base: number, height: number, phase: number) {
+  const pts = Array.from({ length: 129 }, (_, i) => {
+    const a = (i / 128) * Math.PI * 2
+    const p = base + height * (Math.sin(a * 3 + phase) + 0.5 * Math.sin(a * 7 + phase * 2) + 0.25 * Math.sin(a * 13))
+    return `${(i / 128) * W},${y(p)}`
+  })
+  return `M${pts.join(' L')} L${W},${H} L0,${H} Z`
+}
+
+function viewSvg(v: typeof VIEWS[number]) {
+  const marks = Array.from({ length: 12 }, (_, i) => {
+    const yaw = -180 + i * 30
+    return `<text x="${x(yaw)}" y="${y(-12)}" font-size="28" fill="#fff" fill-opacity=".8" font-family="Arial">${yaw}°</text>`
+  }).join('')
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4f8fc4"/><stop offset="1" stop-color="#dcebf3"/></linearGradient></defs>
+    <rect width="${W}" height="${H}" fill="url(#sky)"/>
+    <path d="${ridge(9, 5, 1)}" fill="${v.hills}" opacity=".55"/>
+    <path d="${ridge(2, 3, 3)}" fill="${v.hills}"/>
+    <rect y="${y(-8)}" width="${W}" height="${H - y(-8)}" fill="${v.ground}"/>
+    ${marks}
+    <text x="${x(0)}" y="${y(24)}" font-size="120" font-weight="bold" text-anchor="middle" fill="#fff" font-family="Arial">${esc(v.name)}</text>
+    <text x="${x(0)}" y="${y(19)}" font-size="40" text-anchor="middle" fill="#fff" font-family="Arial">Panorámica de prueba · reemplazar por la foto real</text>
+  </svg>`
+}
+
 await mkdir(OUT, { recursive: true })
+for (const v of VIEWS) {
+  await sharp(Buffer.from(viewSvg(v))).jpeg({ quality: 82, mozjpeg: true }).toFile(resolve(OUT, `${v.id}.jpg`))
+  console.log(`✓ ${v.id}`)
+}
 for (const scene of DEMO_TOUR.scenes) {
   const img = sharp(Buffer.from(svg(scene.id, scene.name)))
   await img.clone().jpeg({ quality: 82, mozjpeg: true }).toFile(resolve(OUT, `${scene.id}.jpg`))

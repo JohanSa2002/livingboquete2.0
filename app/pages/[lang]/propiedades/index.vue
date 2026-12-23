@@ -2,8 +2,9 @@
 import type { ComponentPublicInstance } from 'vue'
 import type { ListingKind, ListingSummary } from '#shared/types/content'
 import type { Bbox } from '~/composables/useListingFilters'
+import { mainMapData } from '#shared/map'
 import { BOQUETE_ZONES } from '#shared/utils/constants'
-import { LISTING_KINDS, MAP_TILE_ORIGIN, PRICE_STEPS } from '#shared/utils/listings'
+import { LISTING_KINDS, PRICE_STEPS, SATELLITE_TILE_ORIGIN } from '#shared/utils/listings'
 
 usePageSeo({
   title: 'Propiedades en Boquete · MIKA Homes',
@@ -16,10 +17,10 @@ usePageSeo({
 // the HTML and start downloading Leaflet while the page hydrates instead of
 // after the map mounts. (Not preloading the cards' placeholder art: it isn't
 // the LCP and, at high priority, it competed with the critical CSS.)
-useHead({ link: [{ rel: 'preconnect', href: useRuntimeConfig().public.googleMapsKey ? GOOGLE_TILE_ORIGIN : MAP_TILE_ORIGIN }] })
+useHead({ link: [{ rel: 'preconnect', href: useRuntimeConfig().public.googleMapsKey ? GOOGLE_TILE_ORIGIN : SATELLITE_TILE_ORIGIN }] })
 if (import.meta.client) void loadLeaflet()
 
-const { lang } = useLocale()
+const { lang, t } = useLocale()
 const { data } = await useContentList('listings')
 const listings = computed<ListingSummary[]>(() => data.value ?? [])
 
@@ -66,12 +67,14 @@ function setCardEl(id: string, el: Element | ComponentPublicInstance | null) {
 }
 
 function selectFromList(id: string) {
+  residentialId.value = null
   selectedId.value = selectedId.value === id ? null : id
   if (isMobile.value) sheet.value = 'peek'
 }
 
 function selectFromMap(id: string | null) {
   selectedId.value = id
+  residentialId.value = null
   if (!id) return
   if (isMobile.value) {
     sheet.value = 'peek'
@@ -81,8 +84,41 @@ function selectFromMap(id: string | null) {
 }
 
 function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape' && selectedId.value) selectedId.value = null
+  if (e.key !== 'Escape' || openTour.value) return
+  selectedId.value = null
+  residentialId.value = null
 }
+
+// --- 360° views and developments ----------------------------------------------
+const residentialId = ref<string | null>(null)
+const residential = computed(() => mainMapData.residentials.find(r => r.id === residentialId.value) ?? null)
+
+function selectResidential(id: string) {
+  selectedId.value = null
+  residentialId.value = id
+  if (isMobile.value) sheet.value = 'peek'
+}
+
+// The open viewer lives in the URL (?vista=), so a view can be shared and the
+// phone's back button closes it. The map stays mounted underneath, which is
+// what keeps its position and zoom.
+const route = useRoute()
+const router = useRouter()
+const openTour = computed(() => {
+  const point = [...mainMapData.panoramicPoints, ...mainMapData.residentials].find(p => p.id === route.query.vista)
+  return point?.tour ? { tour: point.tour, title: t(point.label) } : null
+})
+let pushedTour = false
+function showTour(id: string) {
+  pushedTour = true
+  router.push({ query: { ...route.query, vista: id } })
+}
+function closeTour() {
+  if (pushedTour) return router.back()
+  const { vista, ...query } = route.query
+  router.replace({ query })
+}
+watch(openTour, (v) => { if (!v) pushedTour = false })
 
 // --- Mobile bottom sheet -----------------------------------------------------
 // Three resting heights. Dragging is limited to the handle/header so it never
@@ -280,10 +316,14 @@ const resultsLabel = computed(() => {
             :listings="results"
             :selected-id="selectedId"
             :hovered-id="hoveredId"
+            :extras="mainMapData"
+            :residential-id="residentialId"
             :fit-key="fitKey"
             :bottom-inset="mapInset"
             @select="selectFromMap"
             @moved="onMoved"
+            @panorama="showTour"
+            @residential="selectResidential"
           />
           <template #fallback>
             <div class="ex-map-fallback" />
@@ -299,9 +339,23 @@ const resultsLabel = computed(() => {
           <div v-if="selected" class="ex-preview">
             <ListingCard :listing="selected" variant="preview" @close="selectedId = null" />
           </div>
+          <div v-else-if="residential" class="ex-preview">
+            <ResidentialCard :residential="residential" @close="residentialId = null" @tour="showTour(residential.id)" />
+          </div>
         </Transition>
       </div>
     </div>
+
+    <ClientOnly>
+      <PanoramaDialog
+        v-if="openTour"
+        :key="openTour.title"
+        :tour="openTour.tour"
+        :title="openTour.title"
+        :back-label="lang === 'en' ? 'Back to map' : 'Volver al mapa'"
+        @close="closeTour"
+      />
+    </ClientOnly>
   </div>
 </template>
 

@@ -10,7 +10,12 @@ import { validateTour } from '#shared/tours'
 // Multi-room 360° tour: one panorama per room, hotspots on the doors.
 // Photo Sphere Viewer (three.js) only runs in the browser, so it is imported
 // on mount; the server renders the frame and the room list only.
-const props = defineProps<{ tour: TourData; title?: string }>()
+const props = defineProps<{
+  tour: TourData
+  title?: string
+  // Fill the parent instead of keeping the 16:9 frame (full-screen viewer).
+  fill?: boolean
+}>()
 const { lang } = useLocale()
 const en = computed(() => lang.value === 'en')
 
@@ -20,10 +25,19 @@ const loading = ref(true)
 const failed = ref(false)
 let viewer: Viewer | null = null
 let plugin: VirtualTourPlugin | null = null
+// True once the first panorama has shown; later load errors are left to the
+// viewer's own message instead of covering the whole tour.
+let ready = false
 // Scenes visited, so ↓ can walk back the way the user came.
 const history: string[] = []
+// Scene ↓ is walking back to; node-changed pops history only when it lands
+// there, so an aborted or overridden transition leaves history intact.
+let backTarget: string | null = null
+// ↑ only enters a door within this angle of the centre of the view.
+const AHEAD_MAX = Math.PI / 4
 
 const sceneById = (id: string) => props.tour.scenes.find(s => s.id === id)
+const multiRoom = computed(() => props.tour.scenes.length > 1)
 const current = computed(() => sceneById(currentId.value))
 const deg = (v: number) => `${v}deg`
 
@@ -53,7 +67,16 @@ function hotspotElement(link: VirtualTourLink) {
 
 function goTo(id: string) {
   if (!plugin || id === currentId.value) return
-  plugin.setCurrentNode(id)
+  return plugin.setCurrentNode(id)
+}
+
+function goBack() {
+  const prev = history.at(-1)
+  if (!prev || !plugin) return
+  backTarget = prev
+  goTo(prev)?.then((ok) => {
+    if (!ok && backTarget === prev) backTarget = null
+  })
 }
 
 // ↑ walks through the door you are facing (the hotspot nearest the centre of
@@ -61,30 +84,26 @@ function goTo(id: string) {
 // the arrow keys still scroll the page everywhere else.
 function onKeydown(e: KeyboardEvent) {
   if (!viewer) return
-  const { yaw } = viewer.getPosition()
+  const { yaw, pitch } = viewer.getPosition()
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-    viewer.animate({ yaw: yaw + (e.key === 'ArrowLeft' ? -1 : 1) * Math.PI / 8, speed: '6rpm' })
+    // animate() ignores the position unless both yaw and pitch are given.
+    viewer.animate({ yaw: yaw + (e.key === 'ArrowLeft' ? -1 : 1) * Math.PI / 8, pitch, speed: '6rpm' })
   }
   else if (e.key === 'ArrowUp') {
     const spots = props.tour.hotspots[currentId.value] ?? []
     const angle = (a: number) => Math.abs(Math.atan2(Math.sin(a - yaw), Math.cos(a - yaw)))
     const ahead = spots
       .map(h => ({ h, d: angle(h.yaw * Math.PI / 180) }))
+      .filter(a => a.d <= AHEAD_MAX)
       .sort((a, b) => a.d - b.d)[0]
     if (ahead) goTo(ahead.h.sceneId)
   }
   else if (e.key === 'ArrowDown') {
-    const prev = history.at(-1)
-    if (prev) {
-      history.pop()
-      goingBack = true
-      goTo(prev)
-    }
+    goBack()
   }
   else return
   e.preventDefault()
 }
-let goingBack = false
 
 onMounted(async () => {
   if (import.meta.dev) {
@@ -148,15 +167,27 @@ onMounted(async () => {
 
     plugin = viewer.getPlugin(VirtualTourPlugin) as VirtualTourPlugin
     plugin.addEventListener('node-changed', ({ node, data }) => {
-      if (data.fromNode && !goingBack) history.push(data.fromNode.id)
-      goingBack = false
+      if (data.fromNode) {
+        if (backTarget === node.id) history.pop()
+        else history.push(data.fromNode.id)
+      }
+      backTarget = null
       currentId.value = node.id
       // Each room can say where the visitor looks first.
       const v = sceneById(node.id)?.initialView
       if (v && data.fromNode) viewer?.rotate({ yaw: deg(v.yaw), pitch: deg(v.pitch) })
     })
-    viewer.addEventListener('ready', () => { loading.value = false }, { once: true })
-    viewer.addEventListener('panorama-error', () => { failed.value = true })
+    viewer.addEventListener('ready', () => {
+      ready = true
+      loading.value = false
+    }, { once: true })
+    // Only the first panorama failing means the tour is unusable; a later room
+    // failing shows the viewer's own error and the other rooms still work.
+    viewer.addEventListener('panorama-error', () => {
+      if (ready) return
+      failed.value = true
+      loading.value = false
+    })
   }
   catch (err) {
     console.error('[PanoramaTour]', err)
@@ -173,23 +204,25 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="pt">
+  <div class="pt" :class="{ 'is-fill': fill }">
     <div
-      ref="el"
       class="pt-stage"
       tabindex="0"
       role="application"
-      :aria-label="`${en ? 'Virtual 360° tour' : 'Tour virtual 360°'}${title ? ` · ${title}` : ''}. ${en ? 'Drag to look around; arrow up enters the door ahead, arrow down goes back.' : 'Arrastra para mirar alrededor; flecha arriba entra por la puerta de enfrente, flecha abajo regresa.'}`"
+      :aria-label="`${en ? 'Virtual 360° tour' : 'Tour virtual 360°'}${title ? ` · ${title}` : ''}. ${multiRoom ? (en ? 'Drag to look around; arrow up enters the door ahead, arrow down goes back.' : 'Arrastra para mirar alrededor; flecha arriba entra por la puerta de enfrente, flecha abajo regresa.') : (en ? 'Drag or use the left and right arrows to look around.' : 'Arrastra o usa las flechas izquierda y derecha para mirar alrededor.')}`"
       @keydown="onKeydown"
     >
+      <!-- Owned by Photo Sphere Viewer; Vue never renders inside it. -->
+      <div ref="el" class="pt-viewer" />
       <div v-if="loading && !failed" class="pt-placeholder">{{ en ? 'Loading tour…' : 'Cargando tour…' }}</div>
       <div v-if="failed" class="pt-placeholder">{{ en ? 'The tour could not be loaded.' : 'No se pudo cargar el tour.' }}</div>
       <p v-if="!loading && !failed" class="pt-hint">
-        {{ en ? 'Drag to look around · tap the dots to change room' : 'Arrastra para mirar · toca los puntos para cambiar de habitación' }}
+        <template v-if="multiRoom">{{ en ? 'Drag to look around · tap the dots to change room' : 'Arrastra para mirar · toca los puntos para cambiar de habitación' }}</template>
+        <template v-else>{{ en ? 'Drag to look around' : 'Arrastra para mirar alrededor' }}</template>
       </p>
     </div>
 
-    <nav class="pt-rooms" :aria-label="en ? 'Rooms' : 'Habitaciones'">
+    <nav v-if="multiRoom" class="pt-rooms" :aria-label="en ? 'Rooms' : 'Habitaciones'">
       <button
         v-for="s in tour.scenes"
         :key="s.id"
@@ -221,9 +254,10 @@ onBeforeUnmount(() => {
   outline: none;
 }
 .pt-stage:focus-visible { box-shadow: 0 0 0 3px var(--kc, #b8864b); }
+.pt-viewer { position: absolute; inset: 0; }
 .pt-placeholder {
   position: absolute; inset: 0; display: grid; place-items: center;
-  color: #f3eadb; font-size: 15px; z-index: 1;
+  color: #f3eadb; font-size: 15px; z-index: 1; background: #1f1a14;
 }
 .pt-hint {
   position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%);
@@ -238,7 +272,7 @@ onBeforeUnmount(() => {
 .pt-room {
   flex: none; display: flex; align-items: center; gap: 8px;
   padding: 6px 12px 6px 6px; border-radius: 999px; cursor: pointer;
-  border: 1px solid rgba(0, 0, 0, .12); background: #fff; color: inherit; font: inherit; font-size: 14px;
+  border: 1px solid rgba(0, 0, 0, .12); background: #fff; color: var(--color-ink); font: inherit; font-size: 14px;
   transition: border-color .2s, background .2s;
 }
 .pt-room img { width: 48px; height: 24px; object-fit: cover; border-radius: 999px; }
@@ -267,4 +301,7 @@ onBeforeUnmount(() => {
   .pt-stage { aspect-ratio: 4 / 5; border-radius: 14px; }
   .pt-hint { white-space: normal; width: max-content; max-width: calc(100% - 32px); text-align: center; }
 }
+.pt.is-fill { height: 100%; gap: 0; grid-template-rows: minmax(0, 1fr) auto; }
+.pt.is-fill .pt-stage { aspect-ratio: auto; height: 100%; min-height: 0; border-radius: 0; }
+.pt.is-fill .pt-rooms { padding: 10px 16px; min-width: 0; }
 </style>

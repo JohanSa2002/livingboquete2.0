@@ -10,7 +10,7 @@ export type IconName =
   | 'sliders' | 'check' | 'chevron-right' | 'search' | 'coffee' | 'kitchen'
   | 'phone' | 'mail' | 'ruler' | 'alert' | 'home'
   | 'laptop' | 'clock' | 'document' | 'tag' | 'chat' | 'calendar' | 'arrow-right' | 'compass'
-  | 'globe' | 'chevron-down' | 'arrow-left' | 'link'
+  | 'globe' | 'chevron-down' | 'arrow-left' | 'link' | 'camera' | 'layers'
 
 const props = withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 18 })
 
@@ -57,6 +57,8 @@ const PATHS: Record<IconName, string> = {
   'globe': '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M4.5 7.5h15"/><path d="M4.5 16.5h15"/><path d="M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3Z"/>',
   'chevron-down': '<path d="m6 9 6 6 6-6"/>',
   'arrow-left': '<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>',
+  'camera': '<path d="M4 7.5h3.2L9 5h6l1.8 2.5H20a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5Z"/><circle cx="12" cy="13" r="3.5"/>',
+  'layers': '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12.5 9 5 9-5"/><path d="m3 16.5 9 5 9-5"/>',
   'link': '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/>',
 }
 

@@ -76,6 +76,18 @@ export const MAP_TILES = {
   maxZoom: 19,
 }
 
+// Keyless satellite imagery plus a transparent layer of place names. Over
+// Boquete it is sharp to zoom 18; past that Esri serves "no data" tiles, so
+// Leaflet enlarges the last good ones instead.
+export const SATELLITE_TILE_ORIGIN = 'https://server.arcgisonline.com'
+export const SATELLITE_TILES = {
+  url: `${SATELLITE_TILE_ORIGIN}/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}`,
+  labelsUrl: `${SATELLITE_TILE_ORIGIN}/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`,
+  attribution: 'Powered by <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a> · Esri, Maxar, Earthstar Geographics, GIS User Community',
+  maxNativeZoom: 18,
+  maxZoom: 19,
+}
+
 const n = (v: number, lang: 'es' | 'en') => {
   const g = Math.round(v).toLocaleString('en-US')
   return lang === 'en' ? g : g.replace(/,/g, '.')
