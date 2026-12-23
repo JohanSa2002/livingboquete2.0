@@ -86,7 +86,7 @@ onBeforeUnmount(() => {
   background: var(--color-sand-deep);
   isolation: isolate;
 }
-.zones-map .leaflet-control-attribution { font-size: 10px; background: rgba(245,240,232,.8); color: var(--color-ink-faint); }
+.zones-map .leaflet-control-attribution { font-size: 10px; background: rgba(245, 242, 233,.8); color: var(--color-ink-faint); }
 .zones-map .leaflet-bar { border: none; box-shadow: var(--shadow-md); }
 .zones-map .leaflet-bar a { background: var(--color-cream); color: var(--color-ink); border-color: var(--color-border-soft); }
 
@@ -110,7 +110,7 @@ onBeforeUnmount(() => {
   border-radius: 50%;
   background: var(--color-forest);
   border: 3px solid var(--color-cream);
-  box-shadow: 0 0 0 1px rgba(47,82,51,.35), 0 6px 14px -6px rgba(37,29,20,.6);
+  box-shadow: 0 0 0 1px rgba(49, 77, 58,.35), 0 6px 14px -6px rgba(41, 40, 32,.6);
   transition: transform .25s var(--ease-out), background-color .2s ease;
 }
 .zmark-label {
@@ -120,7 +120,7 @@ onBeforeUnmount(() => {
   background: rgba(247,241,230,.92);
   padding: 4px 9px;
   border-radius: 999px;
-  box-shadow: 0 4px 12px -6px rgba(37,29,20,.5);
+  box-shadow: 0 4px 12px -6px rgba(41, 40, 32,.5);
   transition: background-color .2s ease, color .2s ease, transform .25s var(--ease-out);
 }
 .zmark:hover .zmark-dot, .zmark.is-active .zmark-dot { transform: scale(1.35); background: var(--color-terracotta); }

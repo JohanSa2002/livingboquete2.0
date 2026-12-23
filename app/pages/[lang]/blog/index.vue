@@ -338,7 +338,7 @@ const rest = computed(() => posts.value?.slice(1) ?? [])
    image stuck zoomed. */
 @media (hover: hover) and (pointer: fine) {
   .feature:hover .feature-media,
-  .post-card:hover .post-card-media { box-shadow: 0 6px 8px -4px rgba(37,29,20,.25); }
+  .post-card:hover .post-card-media { box-shadow: 0 6px 8px -4px rgba(41, 40, 32,.25); }
   .feature:hover .feature-img { transform: scale(1.03); }
   .post-card:hover .post-card-img { transform: scale(1.05); }
   .feature:hover .feature-title,

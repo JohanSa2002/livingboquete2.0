@@ -293,7 +293,7 @@ defineExpose({ open })
   background: rgba(184,150,74,.08);
   border-radius: 12px;
 }
-.detail-meta-row + .detail-meta-row { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(37,29,20,.08); }
+.detail-meta-row + .detail-meta-row { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(41, 40, 32,.08); }
 .detail-meta-label { display: block; font-weight: 700; color: var(--color-terracotta); text-transform: uppercase; letter-spacing: .05em; font-size: 11px; margin-bottom: 3px; }
 .detail-meta-value { display: block; color: var(--color-ink); font-size: 14px; line-height: 1.4; }
 

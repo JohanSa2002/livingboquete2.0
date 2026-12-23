@@ -70,6 +70,7 @@ onBeforeUnmount(() => { if (open.value) $lenis?.start() })
       <div class="lg-over">
         <div class="lg-row">
           <slot name="top" />
+          <slot name="top-end" />
           <button v-if="count > 1" type="button" class="lg-all" @click="show(0)">
             <Icon name="camera" :size="17" aria-hidden="true" />
             {{ en ? `See all ${count} photos` : `Ver las ${count} fotos` }}
@@ -150,9 +151,10 @@ onBeforeUnmount(() => { if (open.value) $lenis?.start() })
     linear-gradient(to bottom, rgba(20, 14, 8, .32), rgba(20, 14, 8, 0) 26%);
   pointer-events: none;
 }
-.lg-row { display: flex; align-items: center; justify-content: space-between; gap: 12px 32px; }
-.lg-row.is-end { flex-wrap: wrap; align-items: flex-end; }
-.lg-row :deep(a), .lg-row button { pointer-events: auto; }
+.lg-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lg-row :deep(.back-btn) { margin-right: auto; }
+.lg-row.is-end { gap: 12px 32px; flex-wrap: wrap; align-items: flex-end; }
+.lg-row :deep(a), .lg-row :deep(button) { pointer-events: auto; }
 
 .lg-below { position: relative; max-width: 1120px; margin: -46px auto 0; padding: 0 26px; }
 .lg-thumbs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 14px; margin-top: 14px; }

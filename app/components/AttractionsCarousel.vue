@@ -270,12 +270,12 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-md);
   overflow: hidden;
   background: #fff;
-  border: 1px solid rgba(37,29,20,.09);
+  border: 1px solid rgba(41, 40, 32,.09);
   cursor: pointer;
   transition: transform .35s var(--ease-out), border-color .25s ease;
 }
 @media (hover: hover) and (pointer: fine) {
-  .attractions-card:hover { transform: translateY(-4px); border-color: rgba(47,82,51,.28); }
+  .attractions-card:hover { transform: translateY(-4px); border-color: rgba(49, 77, 58,.28); }
   }
 .attractions-card:focus-visible { outline: 3px solid var(--color-terracotta); outline-offset: 3px; }
 
@@ -330,7 +330,7 @@ onBeforeUnmount(() => {
 .attractions-dot::after {
   content: '';
   width: 8px; height: 8px; border-radius: 50%;
-  background: rgba(37,29,20,.18);
+  background: rgba(41, 40, 32,.18);
   transition: background .25s, transform .25s;
 }
 .attractions-dot.is-active::after { background: var(--color-terracotta); transform: scale(1.35); }

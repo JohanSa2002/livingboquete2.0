@@ -56,7 +56,7 @@ function closeLightbox() {
         borderRadius: '999px',
         fontSize: '14px',
         fontWeight: 700,
-        border: `1px solid ${c.id === activeCat ? 'var(--color-terracotta)' : 'rgba(37,29,20,.16)'}`,
+        border: `1px solid ${c.id === activeCat ? 'var(--color-terracotta)' : 'rgba(41, 40, 32,.16)'}`,
         background: c.id === activeCat ? 'var(--color-terracotta)' : 'transparent',
         color: c.id === activeCat ? 'var(--color-cream)' : 'var(--color-ink)',
         transition: 'all .2s',

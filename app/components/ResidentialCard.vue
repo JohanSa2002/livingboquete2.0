@@ -36,7 +36,7 @@ const en = computed(() => lang.value === 'en')
 <style scoped>
 .rc {
   position: relative; display: flex; overflow: hidden; border-radius: 16px;
-  background: var(--color-white); color: var(--color-ink); box-shadow: 0 6px 20px rgba(37,29,20,.3);
+  background: var(--color-white); color: var(--color-ink); box-shadow: 0 6px 20px rgba(41, 40, 32,.3);
 }
 .rc-photo { width: 34%; min-height: 130px; object-fit: cover; flex: none; }
 .rc-info { padding: 14px 48px 14px 16px; min-width: 0; }

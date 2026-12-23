@@ -42,7 +42,7 @@ onBeforeUnmount(() => io?.disconnect())
     padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
     background: var(--color-white);
     border-top: 1px solid var(--color-border);
-    box-shadow: 0 -8px 24px -14px rgba(37, 29, 20, .35);
+    box-shadow: 0 -8px 24px -14px rgba(41, 40, 32, .35);
     transition: transform .25s var(--ease-drawer);
   }
   .lab.is-hidden { transform: translateY(110%); }

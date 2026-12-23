@@ -91,7 +91,7 @@ const fmt = (n: number) => `$${n.toLocaleString('en-US')}`
 }
 .zone-card:hover {
   background: var(--color-white);
-  border-color: rgba(47,82,51,.28);
+  border-color: rgba(49, 77, 58,.28);
   box-shadow: var(--shadow-md);
 }
 .zone-media { position: relative; min-height: 100%; }
@@ -104,7 +104,7 @@ const fmt = (n: number) => `$${n.toLocaleString('en-US')}`
   font-weight: 800;
   font-size: 12px;
   color: var(--color-cream);
-  background: rgba(37,29,20,.55);
+  background: rgba(41, 40, 32,.55);
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
   padding: 4px 8px;

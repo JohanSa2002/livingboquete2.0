@@ -345,7 +345,7 @@ defineExpose({ openModal })
   padding: 4px;
   border-radius: 6px;
 }
-.request-close:hover { background: rgba(37,29,20,.06); }
+.request-close:hover { background: rgba(41, 40, 32,.06); }
 .request-dots { display: flex; justify-content: center; gap: 8px; margin-bottom: 22px; }
 .request-dot {
   width: 8px; height: 8px;

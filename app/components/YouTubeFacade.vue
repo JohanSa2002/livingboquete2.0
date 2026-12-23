@@ -74,14 +74,14 @@ const playing = ref(false)
   align-items: center;
   justify-content: center;
   color: #fff;
-  background: rgba(37, 29, 20, .28);
+  background: rgba(41, 40, 32, .28);
   transition: background .18s ease;
 }
 .yt-facade-play svg {
   filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .4));
 }
 .yt-facade:hover .yt-facade-play {
-  background: rgba(37, 29, 20, .42);
+  background: rgba(41, 40, 32, .42);
 }
 .yt-facade-empty {
   width: 100%;
@@ -92,7 +92,7 @@ const playing = ref(false)
   text-align: center;
   padding: 20px;
   background: var(--color-cream);
-  border: 1px dashed rgba(37, 29, 20, .25);
+  border: 1px dashed rgba(41, 40, 32, .25);
   color: var(--color-ink-faint);
   font-size: 14.5px;
   font-weight: 600;

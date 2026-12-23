@@ -191,7 +191,7 @@ function openEvent(e: MouseEvent, ev: EventItem) {
 }
 .event-cat { font-size: 12px; font-weight: 700; letter-spacing: .06em; color: var(--color-gold-light); }
 .event-name { font-family: var(--font-display); font-weight: 700; font-size: 21px; margin: 6px 0 5px; line-height: 1.1; color: var(--color-cream); }
-.event-meta { font-size: 13.5px; color: rgba(245,240,232,.84); margin: 0; }
+.event-meta { font-size: 13.5px; color: rgba(245, 242, 233,.84); margin: 0; }
 @media (hover: hover) and (pointer: fine) {
   .event-card:hover { transform: translateY(-5px); box-shadow: var(--shadow-lg); }
   .event-card:hover .event-card-img { transform: scale(1.06); }
@@ -205,7 +205,7 @@ function openEvent(e: MouseEvent, ev: EventItem) {
 /* Blog previews: no card chrome, so the hover lives in the image and the title
    colour instead of a lift — matches how the cards on /blog behave without
    giving these borderless ones a shadow they never had. */
-.post-card-media { box-shadow: 0 0 0 0 rgba(37,29,20,0); transition: box-shadow .3s var(--ease-out); }
+.post-card-media { box-shadow: 0 0 0 0 rgba(41, 40, 32,0); transition: box-shadow .3s var(--ease-out); }
 .post-card-img { transition: transform .6s var(--ease-out-strong); }
 .post-card-title { transition: color .2s ease; }
 @media (hover: hover) and (pointer: fine) {

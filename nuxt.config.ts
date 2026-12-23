@@ -5,6 +5,8 @@
 // full-size originals would be served regardless of width/height/quality.
 const supabaseHost = process.env.SUPABASE_URL ? new URL(process.env.SUPABASE_URL).host : ''
 
+const FONTS = 'https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=Spectral:ital,wght@1,400;1,500&display=swap'
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-01-01',
   devtools: { enabled: true },
@@ -95,15 +97,13 @@ export default defineNuxtConfig({
         { rel: 'icon', type: 'image/webp', href: '/favicon.webp' },
         { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
         { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
-        // Non-blocking font load: media="print" + onload swap lets first paint
-        // proceed on fallback fonts, display=swap avoids invisible text after.
-        {
-          rel: 'stylesheet',
-          href: 'https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=Spectral:ital,wght@1,400;1,500&display=swap',
-          media: 'print',
-          onload: "this.media='all'",
-        },
       ],
+      // Fonts without blocking the first paint: a stylesheet added by a script
+      // doesn't hold it back. (A <link media="print" onload> here is put back to
+      // "print" when the page hydrates, and the fonts never show.)
+      script: [{
+        innerHTML: `var l=document.createElement('link');l.rel='stylesheet';l.href='${FONTS}';document.head.appendChild(l)`,
+      }],
     },
   },
 

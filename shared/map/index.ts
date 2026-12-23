@@ -10,8 +10,8 @@ export { panorama } from './panorama'
 // The demo points only exist in development, never on the published site.
 export const mainMapData: MainMapData = {
   legend: {
-    panoramic: { color: '#e74c3c', icon: 'camera', label: { es: 'Vista 360°', en: '360° view' } },
-    residential: { color: '#2c3e50', icon: 'home', label: { es: 'Residencial', en: 'Development' } },
+    panoramic: { color: '#A8502F', icon: 'camera', label: { es: 'Vista 360°', en: '360° view' } },
+    residential: { color: '#3F5560', icon: 'home', label: { es: 'Residencial', en: 'Development' } },
   },
   panoramicPoints: [
     ...(import.meta.dev ? DEMO_PANORAMIC_POINTS : []),

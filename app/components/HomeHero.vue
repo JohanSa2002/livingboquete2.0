@@ -84,7 +84,7 @@ useHead({
   line-height: 1.55;
   max-width: 560px;
   margin: 0 auto;
-  color: rgba(245, 240, 232, .88);
+  color: rgba(245, 242, 233, .88);
   text-wrap: pretty;
 }
 @keyframes hero-pane-in {

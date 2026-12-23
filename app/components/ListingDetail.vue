@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { LandListing, ListingSummary, SaleListing } from '#shared/types/content'
-import type { IconName } from '~/components/Icon.vue'
 import { AMEN_LABELS, BOQUETE_ZONES } from '#shared/utils/constants'
 import { getTour } from '#shared/tours'
 import { getProject } from '#shared/projects'
@@ -74,10 +73,6 @@ const details = computed<{ label: string; value: string; ok?: boolean }[]>(() =>
   ]
 })
 
-const AMEN_ICON: Record<string, IconName> = {
-  view: 'mountain', garden: 'home', river: 'waves', spring: 'waves', coffee: 'coffee',
-  fireplace: 'flame', parking: 'car', pool: 'waves', security: 'check', furnished: 'sofa', wifi: 'wifi', kitchen: 'kitchen', pets: 'paw',
-}
 const amenities = computed(() => (l.value.amen ?? []).filter(k => AMEN_LABELS[k]))
 
 const priceNote = computed(() => {
@@ -327,7 +322,7 @@ useHead(() => ({
 .ld-legal p { margin: 0; }
 .ld-legal-title { font-weight: 800; font-family: var(--font-display); font-size: 16px; margin-bottom: 4px !important; }
 .ld-legal-icon { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; }
-.ld-legal.is-titled { background: rgba(47, 82, 51, .08); color: var(--color-ink-mid); }
+.ld-legal.is-titled { background: rgba(49, 77, 58, .08); color: var(--color-ink-mid); }
 .ld-legal.is-titled .ld-legal-icon { background: var(--color-forest); color: var(--color-sand); }
 .ld-legal.is-titled .ld-legal-title { color: var(--color-forest); }
 .ld-legal.is-rights { background: rgba(142, 74, 42, .1); color: var(--color-ink-mid); }

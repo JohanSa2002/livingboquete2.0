@@ -13,12 +13,18 @@ type TableMap = {
 // the description, reviews and extra photos.
 type ListMap = Omit<TableMap, 'posts' | 'listings'> & { posts: PostSummary; listings: ListingSummary }
 
+// What was already read stays for the session, so going back to a page shows it
+// at once (and at the same scroll) instead of loading again. A retry does fetch.
+const keep = (key: string, app: ReturnType<typeof useNuxtApp>, ctx: { cause: string }) =>
+  (ctx.cause.startsWith('refresh') ? undefined : app.payload.data[key])
+
 // Public read of a content table. Server-rendered on first load (the result
 // travels in the Nuxt payload) and fetched over HTTP on client-side
 // navigation — the same rows either way.
 export function useContentList<T extends ContentTable>(
   table: T,
-  opts: { exclude?: MaybeRefOrGetter<string>; limit?: number } = {},
+  // `lazy`: navigate at once and let the page show its own loading state.
+  opts: { exclude?: MaybeRefOrGetter<string>; limit?: number; lazy?: boolean } = {},
 ) {
   return useFetch<ListMap[T][]>(`/api/public/${table}`, {
     key: () => `content:${table}:${toValue(opts.exclude) ?? ''}:${opts.limit ?? ''}`,
@@ -27,12 +33,16 @@ export function useContentList<T extends ContentTable>(
       ...(opts.limit ? { limit: opts.limit } : {}),
     },
     default: () => [] as ListMap[T][],
+    getCachedData: keep,
+    lazy: opts.lazy,
   })
 }
 
-export function useContentItem<T extends ContentTable>(table: T, id: MaybeRefOrGetter<string>) {
+export function useContentItem<T extends ContentTable>(table: T, id: MaybeRefOrGetter<string>, opts: { lazy?: boolean } = {}) {
   return useFetch<TableMap[T]>(`/api/public/${table}`, {
     key: () => `content:${table}:${toValue(id)}`,
     query: { id: computed(() => toValue(id)) },
+    getCachedData: keep,
+    lazy: opts.lazy,
   })
 }

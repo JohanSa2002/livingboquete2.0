@@ -184,7 +184,7 @@ async function submit() {
 .owner-sub {
   font-size: 16.5px;
   line-height: 1.65;
-  color: rgba(245,240,232,.82);
+  color: rgba(245, 242, 233,.82);
   max-width: 520px;
   margin: 0 0 40px;
 }
@@ -221,7 +221,7 @@ async function submit() {
   transition: border-color .2s, box-shadow .2s;
 }
 .lead-textarea { resize: vertical; font-family: inherit; }
-.lead-input:focus, .lead-select:focus, .lead-textarea:focus { border-color: var(--color-forest); box-shadow: 0 0 0 3px rgba(93,138,90,.22); }
+.lead-input:focus, .lead-select:focus, .lead-textarea:focus { border-color: var(--color-forest); box-shadow: 0 0 0 3px rgba(90, 128, 102,.22); }
 .lead-input::placeholder { color: var(--color-ink-faint); }
 .lead-select { appearance: auto; cursor: pointer; }
 

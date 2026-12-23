@@ -3,9 +3,9 @@ import type { Bilingual, ListingKind, ListingSummary } from '#shared/types/conte
 // Display metadata per listing kind, shared by the admin and the public
 // explorer so a kind reads (and is coloured) the same everywhere.
 export const LISTING_KINDS: { value: ListingKind; label: Bilingual; color: string }[] = [
-  { value: 'rent', label: { es: 'Alquiler', en: 'Rent' }, color: '#2F5233' },
-  { value: 'sale', label: { es: 'Casa en venta', en: 'Home for sale' }, color: '#8E4A2A' },
-  { value: 'land', label: { es: 'Terreno', en: 'Land' }, color: '#9A6B1E' },
+  { value: 'rent', label: { es: 'Alquiler', en: 'Rent' }, color: '#314D3A' },
+  { value: 'sale', label: { es: 'Casa en venta', en: 'Home for sale' }, color: '#76513B' },
+  { value: 'land', label: { es: 'Terreno', en: 'Land' }, color: '#83702F' },
 ]
 
 export function kindMeta(kind: ListingKind) {
@@ -23,10 +23,10 @@ export function inBoquete(lat: number, lng: number) {
 }
 
 const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`
-// $385,000 → $385k; $1,250,000 → $1.25M. Compact for map pins and tight cards.
+// $96,000 stays whole; $385,000 → $385k; $1,250,000 → $1.25M. For map pins.
 const usdShort = (n: number) =>
   n >= 1_000_000 ? `$${(n / 1_000_000).toFixed(2).replace(/\.?0+$/, '')}M`
-    : n >= 1000 ? `$${Math.round(n / 1000)}k`
+    : n >= 100_000 ? `$${Math.round(n / 1000)}k`
       : usd(n)
 
 export function pricePerSqm(l: Pick<ListingSummary, 'price' | 'sqmLot'>) {

@@ -24,6 +24,7 @@ const meta = computed(() => kindMeta(props.kind))
 <template>
   <ListingGallery :images="images" :name="name" :seed="id" :color="meta.color" :video="video">
     <template #top><BackButton :to="back" /></template>
+    <template #top-end><FavoriteButton :id="id" :name="name" /></template>
     <div class="lh-text">
       <div class="lh-tags">
         <span class="lh-tag"><span class="lh-dot" :style="`background:${meta.color}`" />{{ t(meta.label) }}</span>

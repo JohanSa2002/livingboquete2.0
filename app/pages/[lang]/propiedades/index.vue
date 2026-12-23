@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import type { ComponentPublicInstance } from 'vue'
-import type { ListingKind, ListingSummary } from '#shared/types/content'
+import type { ListingSummary } from '#shared/types/content'
 import type { Bbox, MapView } from '~/composables/useListingFilters'
 import { mainMapData } from '#shared/map'
-import { BOQUETE_ZONES } from '#shared/utils/constants'
-import { LISTING_KINDS, MAP_TILE_ORIGIN, PRICE_STEPS } from '#shared/utils/listings'
+import { MAP_TILE_ORIGIN } from '#shared/utils/listings'
 
 usePageSeo({
   title: 'Propiedades en Boquete · MIKA Homes',
@@ -21,44 +20,137 @@ useHead({ link: [{ rel: 'preconnect', href: useRuntimeConfig().public.googleMaps
 if (import.meta.client) void loadLeaflet()
 
 const { lang, t } = useLocale()
-const { data } = await useContentList('listings')
+const en = computed(() => lang.value === 'en')
+const { data, status, error, refresh } = await useContentList('listings', { lazy: true })
 const listings = computed<ListingSummary[]>(() => data.value ?? [])
 
-const { kind, zone, maxPrice, minBeds, sort, selectedId, bbox, counts, results, hasFilters, reset } = useListingFilters(listings)
+const filters = useListingFilters(listings)
+provide(LISTING_FILTERS, filters)
+const { state, sort, selectedId, bbox, results, reset, applied } = filters
+const { ready: favoritesReady } = useFavorites()
+
+// Saved listings are only known in the browser, so that search waits for it.
+const loading = computed(() => (!listings.value.length && !error.value && status.value !== 'success') || (state.favorites && !favoritesReady.value))
 
 const hoveredId = ref<string | null>(null)
+const hover = (id: string, on: boolean) => {
+  if (on) hoveredId.value = id
+  else if (hoveredId.value === id) hoveredId.value = null
+}
 const selected = computed(() => results.value.find(l => l.id === selectedId.value) ?? null)
 
 // A selection that the filters have since hidden is dropped, not kept as a
-// ghost preview pointing at a pin that's no longer on the map.
+// ghost card pointing at a marker that is no longer on the map.
 watch(results, () => {
-  if (selectedId.value && !selected.value) selectedId.value = null
+  if (selectedId.value && !loading.value && !selected.value) selectedId.value = null
 })
 
-// Re-fit the map whenever the result set changes because of a filter — but
-// not when it changes because the visitor searched the visible area.
+// Re-fit the map whenever a filter changes, but not when the visitor searched
+// the visible area.
 const fitKey = ref(0)
-watch([kind, zone, maxPrice, minBeds], () => {
+watch(state, () => {
   bbox.value = null
   pendingBbox.value = null
   fitKey.value++
 })
+watch(bbox, (b) => { if (!b) fitKey.value++ })
+watch(() => listings.value.length, () => { fitKey.value++ })
 
 // "Search this area": offered after the visitor pans or zooms the map.
 const pendingBbox = ref<Bbox | null>(null)
-function onMoved(b: Bbox) {
-  pendingBbox.value = b
-}
 function searchArea() {
   bbox.value = pendingBbox.value
   pendingBbox.value = null
 }
-function clearArea() {
+function backToResults() {
   bbox.value = null
+  pendingBbox.value = null
   fitKey.value++
 }
+const areaIsEmpty = computed(() => {
+  const b = pendingBbox.value
+  return !!b && !listings.value.some(l => l.lat >= b.south && l.lat <= b.north && l.lng >= b.west && l.lng <= b.east)
+})
 
-// --- List <-> map ------------------------------------------------------------
+// --- Layout --------------------------------------------------------------------
+// Desktop: map and list side by side with a separator to resize them, or either
+// one alone. Phones and small tablets: one at a time; the map is a full-screen
+// view of its own (?mapa=1), so the phone's back button returns to the list.
+const route = useRoute()
+const router = useRouter()
+const isMobile = ref(false)
+const mounted = ref(false)
+type Mode = 'split' | 'map' | 'list'
+const mode = ref<Mode>('split')
+const DEFAULT_SPLIT = 42
+const split = ref(DEFAULT_SPLIT)
+const LAYOUT_KEY = 'mika:vista-propiedades'
+
+const mapOpen = computed(() => isMobile.value && route.query.mapa === '1')
+// Leaflet starts the first time there is a map to look at.
+const mapUsed = ref(false)
+watch([mounted, isMobile, mapOpen, mode, loading], () => {
+  if (mounted.value && !loading.value && (isMobile.value ? mapOpen.value : mode.value !== 'list')) mapUsed.value = true
+})
+
+const saveLayout = () => {
+  try { localStorage.setItem(LAYOUT_KEY, JSON.stringify({ split: split.value, mode: mode.value })) }
+  catch { /* not saved */ }
+}
+function setMode(m: Mode) {
+  mode.value = m
+  saveLayout()
+}
+
+const bodyEl = ref<HTMLElement | null>(null)
+const dragging = ref(false)
+const setSplit = (v: number) => { split.value = Math.round(Math.min(70, Math.max(25, v)) * 10) / 10 }
+function onSplitDown(e: PointerEvent) {
+  dragging.value = true
+  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+}
+function onSplitMove(e: PointerEvent) {
+  if (!dragging.value || !bodyEl.value) return
+  const box = bodyEl.value.getBoundingClientRect()
+  setSplit(((e.clientX - box.left) / box.width) * 100)
+}
+function onSplitUp() {
+  dragging.value = false
+  saveLayout()
+}
+function onSplitKey(e: KeyboardEvent) {
+  const step = { ArrowLeft: -4, ArrowRight: 4 }[e.key]
+  if (step) setSplit(split.value + step)
+  else if (e.key === 'Home') setSplit(25)
+  else if (e.key === 'End') setSplit(70)
+  else if (e.key === 'Enter') setSplit(DEFAULT_SPLIT)
+  else return
+  e.preventDefault()
+  saveLayout()
+}
+
+const { $lenis } = useNuxtApp()
+let pushedMap = false
+function openMap(sel?: string) {
+  pushedMap = true
+  void router.push({ query: { ...route.query, ...(sel ? { sel } : {}), mapa: '1' } })
+}
+function closeMap() {
+  if (pushedMap) return router.back()
+  const { mapa, ...query } = route.query
+  void router.replace({ query })
+}
+watch(mapOpen, async (open) => {
+  if (open) return $lenis?.stop()
+  pushedMap = false
+  $lenis?.start()
+  await nextTick()
+  if (selectedId.value) cardEls.get(selectedId.value)?.scrollIntoView({ block: 'center' })
+})
+const headerHidden = useState('header-hidden', () => false)
+const panelHeight = ref(0)
+
+// --- List <-> map ----------------------------------------------------------------
 const cardEls = new Map<string, HTMLElement>()
 function setCardEl(id: string, el: Element | ComponentPublicInstance | null) {
   const node = (el as ComponentPublicInstance)?.$el ?? el
@@ -69,23 +161,20 @@ function setCardEl(id: string, el: Element | ComponentPublicInstance | null) {
 // "Ver en el mapa" on a card.
 function selectFromList(id: string) {
   residentialId.value = null
+  mapRef.value?.centreNext()
+  if (isMobile.value) return openMap(id)
+  if (mode.value === 'list') setMode('split')
   selectedId.value = selectedId.value === id ? null : id
-  if (isMobile.value) sheet.value = 'peek'
 }
 
 function selectFromMap(id: string | null) {
   selectedId.value = id
   residentialId.value = null
-  if (!id) return
-  if (isMobile.value) {
-    sheet.value = 'peek'
-    return
-  }
-  nextTick(() => cardEls.get(id)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+  if (id && !isMobile.value) nextTick(() => cardEls.get(id)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
 }
 
 function onKey(e: KeyboardEvent) {
-  if (e.key !== 'Escape' || openTour.value) return
+  if (e.key !== 'Escape' || openTour.value || filtersOpen.value) return
   selectedId.value = null
   residentialId.value = null
 }
@@ -97,14 +186,11 @@ const residential = computed(() => mainMapData.residentials.find(r => r.id === r
 function selectResidential(id: string) {
   selectedId.value = null
   residentialId.value = id
-  if (isMobile.value) sheet.value = 'peek'
 }
 
 // The open viewer lives in the URL (?vista=), so a view can be shared and the
 // phone's back button closes it. The map stays mounted underneath, which is
 // what keeps its position and zoom.
-const route = useRoute()
-const router = useRouter()
 const openTour = computed(() => {
   const point = [...mainMapData.panoramicPoints, ...mainMapData.residentials].find(p => p.id === route.query.vista)
   return point?.tour ? { tour: point.tour, title: t(point.label) } : null
@@ -121,87 +207,33 @@ function closeTour() {
 }
 watch(openTour, (v) => { if (!v) pushedTour = false })
 
-// --- Mobile bottom sheet -----------------------------------------------------
-// Three resting heights. Dragging is limited to the handle/header so it never
-// fights with scrolling the list itself.
-type SheetState = 'peek' | 'half' | 'full'
-const sheet = ref<SheetState>('half')
-const isMobile = ref(false)
-const bodyEl = ref<HTMLElement | null>(null)
-const dragY = ref<number | null>(null)
-let dragStart = 0
-let dragBase = 0
-
-const PEEK_PX = 132
-
-function restingOffset(state: SheetState) {
-  const h = bodyEl.value?.clientHeight ?? 600
-  if (state === 'full') return 0
-  if (state === 'half') return Math.round(h * 0.48)
-  return h - PEEK_PX
-}
-
-// How much of the map the sheet covers at rest; 0 on desktop.
-const mapInset = computed(() => {
-  if (!isMobile.value) return 0
-  const h = bodyEl.value?.clientHeight ?? 0
-  return Math.max(0, h - restingOffset(sheet.value === 'full' ? 'half' : sheet.value))
-})
-
-const sheetStyle = computed(() => {
-  if (!isMobile.value) return undefined
-  const y = dragY.value ?? restingOffset(sheet.value)
-  return { transform: `translate3d(0, ${y}px, 0)`, transition: dragY.value === null ? undefined : 'none' }
-})
-
-function onDragStart(e: PointerEvent) {
-  if (!isMobile.value) return
-  dragStart = e.clientY
-  dragBase = restingOffset(sheet.value)
-  dragY.value = dragBase
-  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-}
-function onDragMove(e: PointerEvent) {
-  if (dragY.value === null) return
-  const h = bodyEl.value?.clientHeight ?? 600
-  dragY.value = Math.min(h - PEEK_PX, Math.max(0, dragBase + e.clientY - dragStart))
-}
-function onDragEnd(e: PointerEvent) {
-  if (dragY.value === null) return
-  const moved = Math.abs(e.clientY - dragStart)
-  const y = dragY.value
-  dragY.value = null
-  if (moved < 6) {
-    // A tap on the handle cycles up, then back down.
-    sheet.value = sheet.value === 'peek' ? 'half' : sheet.value === 'half' ? 'full' : 'peek'
-    return
-  }
-  const states: SheetState[] = ['full', 'half', 'peek']
-  sheet.value = states.reduce((best, s) => (Math.abs(restingOffset(s) - y) < Math.abs(restingOffset(best) - y) ? s : best), 'half')
-}
-
 // --- Coming back from a listing -------------------------------------------------
 // The filters live in the URL; the rest of what the visitor had in front of them
 // (list scroll, map position, searched area) is kept here and put back when they
 // return through history.
-interface ExplorerView { path: string; scroll: number; sheet: SheetState; bbox: Bbox | null; map: MapView | null }
+interface ExplorerView { path: string; scroll: number; bbox: Bbox | null; map: MapView | null }
 const lastView = useState<ExplorerView | null>('explorer-view', () => null)
 const scrollEl = ref<HTMLElement | null>(null)
-const mapRef = ref<{ getView: () => MapView | null } | null>(null)
+const mapRef = ref<{ getView: () => MapView | null; centreNext: () => void } | null>(null)
 const withoutSel = (path: string) => path.replace(/([?&])sel=[^&]*&?/, '$1').replace(/[?&]$/, '')
 const restored = import.meta.client && router.options.history.state.forward && lastView.value?.path === withoutSel(route.fullPath)
   ? lastView.value
   : null
 if (restored) {
   bbox.value = restored.bbox
-  sheet.value = restored.sheet
+  // On phones the page itself scrolls: after the site's own jump to the top.
+  useNuxtApp().hooks.hookOnce('page:finish', () => {
+    requestAnimationFrame(() => {
+      if (!isMobile.value) return
+      if ($lenis) $lenis.scrollTo(restored.scroll, { immediate: true, force: true })
+      else window.scrollTo(0, restored.scroll)
+    })
+  })
 }
-onMounted(() => { if (restored && scrollEl.value) scrollEl.value.scrollTop = restored.scroll })
 onBeforeRouteLeave(() => {
   lastView.value = {
     path: withoutSel(route.fullPath),
-    scroll: scrollEl.value?.scrollTop ?? 0,
-    sheet: sheet.value,
+    scroll: (isMobile.value ? window.scrollY : scrollEl.value?.scrollTop) ?? 0,
     bbox: bbox.value,
     map: mapRef.value?.getView() ?? null,
   }
@@ -214,174 +246,133 @@ onMounted(() => {
   syncMq()
   mq.addEventListener('change', syncMq)
   window.addEventListener('keydown', onKey)
+  try {
+    const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '{}')
+    if (Number.isFinite(saved.split)) setSplit(saved.split)
+    if (['split', 'map', 'list'].includes(saved.mode)) mode.value = saved.mode
+  }
+  catch { /* the defaults */ }
+  mounted.value = true
+  if (mapOpen.value) $lenis?.stop()
+  if (restored && scrollEl.value) scrollEl.value.scrollTop = restored.scroll
 })
 onBeforeUnmount(() => {
   mq?.removeEventListener('change', syncMq)
   window.removeEventListener('keydown', onKey)
+  $lenis?.start()
 })
 
-// On phones the kinds scroll sideways: keep the chosen one in sight.
-const kindsEl = ref<HTMLElement | null>(null)
-function revealKind() {
-  const el = kindsEl.value
-  const active = el?.querySelector<HTMLElement>('.is-active')
-  if (el && active) el.scrollLeft = active.offsetLeft - (el.clientWidth - active.offsetWidth) / 2
-}
-onMounted(revealKind)
-watch(kind, revealKind, { flush: 'post' })
-
-// --- Labels -------------------------------------------------------------------
-const kindTabs = computed(() => [
-  { value: 'all' as const, label: lang.value === 'en' ? 'All' : 'Todas', color: '' },
-  ...LISTING_KINDS.map(k => ({ value: k.value, label: k.value === 'rent' ? (lang.value === 'en' ? 'Rent' : 'Alquiler') : k.value === 'sale' ? (lang.value === 'en' ? 'Homes for sale' : 'Casas en venta') : (lang.value === 'en' ? 'Land' : 'Terrenos'), color: k.color })),
-])
-
-const priceOptions = computed(() => (kind.value === 'all' ? [] : PRICE_STEPS[kind.value as ListingKind]))
-const fmtMoney = (v: number) => (v >= 1000 && kind.value !== 'rent' ? `$${Math.round(v / 1000)}k` : `$${v.toLocaleString('en-US')}`)
-const showBeds = computed(() => kind.value === 'rent' || kind.value === 'sale')
-
-const priceLabel = (p: number) => `${lang.value === 'en' ? 'Up to' : 'Hasta'} ${fmtMoney(p)}${kind.value === 'rent' ? (lang.value === 'en' ? '/mo' : '/mes') : ''}`
-
-// What is narrowing the list right now, each removable on its own.
-const applied = computed(() => {
-  const en = lang.value === 'en'
-  const chips: { key: string; label: string; clear: () => void }[] = []
-  if (zone.value) chips.push({ key: 'zone', label: BOQUETE_ZONES.find(z => z.id === zone.value)?.name ?? zone.value, clear: () => { zone.value = '' } })
-  if (maxPrice.value) chips.push({ key: 'price', label: priceLabel(maxPrice.value), clear: () => { maxPrice.value = 0 } })
-  if (minBeds.value) chips.push({ key: 'beds', label: `${minBeds.value}+ ${en ? 'beds' : 'rec.'}`, clear: () => { minBeds.value = 0 } })
-  if (bbox.value) chips.push({ key: 'area', label: en ? 'Map area' : 'Zona del mapa', clear: clearArea })
-  return chips
-})
 const filtersOpen = ref(false)
-function clearAll() {
-  reset()
-  fitKey.value++
-}
-
 const resultsLabel = computed(() => {
   const n = results.value.length
-  if (lang.value === 'en') return `${n} ${n === 1 ? 'property' : 'properties'}`
+  if (en.value) return `${n} ${n === 1 ? 'property' : 'properties'}`
   return `${n} ${n === 1 ? 'propiedad' : 'propiedades'}`
+})
+const emptyTitle = computed(() => {
+  if (state.favorites && applied.value.length === 1) return en.value ? 'You have no saved properties yet.' : 'Todavía no has guardado propiedades.'
+  return en.value ? 'We found no properties with these filters.' : 'No encontramos propiedades con estos filtros.'
 })
 </script>
 
 <template>
-  <div class="explorer" data-no-reveal>
-    <!-- Toolbar: kind tabs double as the map legend -->
-    <div class="ex-toolbar">
-      <div ref="kindsEl" class="ex-kinds" role="group" :aria-label="lang === 'en' ? 'Property type' : 'Tipo de propiedad'">
-        <button
-          v-for="k in kindTabs"
-          :key="k.value"
-          type="button"
-          class="ex-kind"
-          :class="{ 'is-active': kind === k.value }"
-          :aria-pressed="kind === k.value"
-          :style="k.color ? `--kc:${k.color}` : ''"
-          @click="kind = k.value"
-        >
-          <span v-if="k.color" class="ex-kind-dot" />
-          {{ k.label }}
-          <span class="ex-kind-count">{{ counts[k.value] }}</span>
-        </button>
-      </div>
+  <div class="explorer" :class="[`is-${mode}`, { 'is-dragging': dragging, 'map-open': mapOpen }]" data-no-reveal>
+    <div ref="bodyEl" class="ex-body" :style="`--map:${split}%`">
+      <section class="ex-panel" :aria-label="en ? 'Property list' : 'Lista de propiedades'" :inert="mapOpen || undefined">
+        <header class="ex-head">
+          <div class="ex-title">
+            <h1>{{ en ? 'Properties in Boquete' : 'Propiedades en Boquete' }}</h1>
+            <p aria-live="polite" class="num">{{ loading ? (en ? 'Loading…' : 'Cargando…') : resultsLabel }}</p>
+          </div>
+          <div class="ex-tools">
+            <label class="ex-sort">
+              <span class="sr-only">{{ en ? 'Sort by' : 'Ordenar por' }}</span>
+              <select v-model="sort">
+                <option value="relevancia">{{ en ? 'Recommended' : 'Recomendadas' }}</option>
+                <option value="precio-asc">{{ en ? 'Price: low to high' : 'Precio: menor a mayor' }}</option>
+                <option value="precio-desc">{{ en ? 'Price: high to low' : 'Precio: mayor a menor' }}</option>
+                <option value="recientes">{{ en ? 'Newest' : 'Más recientes' }}</option>
+              </select>
+            </label>
+            <button v-if="mode === 'split'" type="button" class="ex-toggle" @click="setMode('list')">
+              <Icon name="map" :size="17" />{{ en ? 'Hide map' : 'Ocultar mapa' }}
+            </button>
+            <button v-else type="button" class="ex-toggle" @click="setMode('split')">
+              <Icon :name="mode === 'map' ? 'list' : 'map'" :size="17" />{{ mode === 'map' ? (en ? 'Show list' : 'Ver lista') : (en ? 'Show map' : 'Ver mapa') }}
+            </button>
+          </div>
+        </header>
 
-      <button type="button" class="ex-more" aria-haspopup="dialog" @click="filtersOpen = true">
-        <Icon name="sliders" :size="17" />
-        {{ lang === 'en' ? 'Filters' : 'Filtros' }}
-        <span v-if="applied.length" class="ex-more-count">{{ applied.length }}</span>
-      </button>
-
-      <div class="ex-filters">
-        <label class="ex-select">
-          <span class="sr-only">{{ lang === 'en' ? 'Zone' : 'Zona' }}</span>
-          <select v-model="zone" :class="{ 'is-set': zone }">
-            <option value="">{{ lang === 'en' ? 'All zones' : 'Todas las zonas' }}</option>
-            <option v-for="z in BOQUETE_ZONES" :key="z.id" :value="z.id">{{ z.name }}</option>
-          </select>
-        </label>
-        <label v-if="priceOptions.length" class="ex-select">
-          <span class="sr-only">{{ lang === 'en' ? 'Max price' : 'Precio máximo' }}</span>
-          <select v-model.number="maxPrice" :class="{ 'is-set': maxPrice }">
-            <option :value="0">{{ lang === 'en' ? 'Any price' : 'Cualquier precio' }}</option>
-            <option v-for="p in priceOptions" :key="p" :value="p">
-              {{ priceLabel(p) }}
-            </option>
-          </select>
-        </label>
-        <label v-if="showBeds" class="ex-select">
-          <span class="sr-only">{{ lang === 'en' ? 'Bedrooms' : 'Recámaras' }}</span>
-          <select v-model.number="minBeds" :class="{ 'is-set': minBeds }">
-            <option :value="0">{{ lang === 'en' ? 'Bedrooms' : 'Recámaras' }}</option>
-            <option v-for="b in [1, 2, 3, 4]" :key="b" :value="b">{{ b }}+ {{ lang === 'en' ? 'beds' : 'rec.' }}</option>
-          </select>
-        </label>
-      </div>
-    </div>
-
-    <div ref="bodyEl" class="ex-body">
-      <!-- Results: a column on desktop, a draggable sheet on mobile -->
-      <section class="ex-list" :class="`is-${sheet}`" :style="sheetStyle" :aria-label="resultsLabel">
-        <div
-          class="ex-list-head"
-          @pointerdown="onDragStart"
-          @pointermove="onDragMove"
-          @pointerup="onDragEnd"
-          @pointercancel="onDragEnd"
-        >
-          <span class="ex-handle" aria-hidden="true" />
-          <h1 class="ex-count" aria-live="polite">{{ resultsLabel }}</h1>
-          <label class="ex-sort" @pointerdown.stop>
-            <span class="sr-only">{{ lang === 'en' ? 'Sort by' : 'Ordenar por' }}</span>
-            <select v-model="sort">
-              <option value="relevancia">{{ lang === 'en' ? 'Recommended' : 'Recomendadas' }}</option>
-              <option value="precio-asc">{{ lang === 'en' ? 'Price: low to high' : 'Precio: menor a mayor' }}</option>
-              <option value="precio-desc">{{ lang === 'en' ? 'Price: high to low' : 'Precio: mayor a menor' }}</option>
-              <option value="recientes">{{ lang === 'en' ? 'Newest' : 'Más recientes' }}</option>
-            </select>
-          </label>
+        <div class="ex-filters" :class="{ 'is-raised': headerHidden }">
+          <ListingFilterBar class="ex-bar-full" />
+          <ListingFilterBar class="ex-bar-compact" compact @all="filtersOpen = true" />
         </div>
 
-        <div v-if="applied.length" class="ex-applied" role="group" :aria-label="lang === 'en' ? 'Applied filters' : 'Filtros aplicados'">
-          <button v-for="c in applied" :key="c.key" type="button" class="ex-chip" :aria-label="`${lang === 'en' ? 'Remove' : 'Quitar'}: ${c.label}`" @click="c.clear()">
-            {{ c.label }}
-            <Icon name="close" :size="14" />
+        <TransitionGroup v-if="applied.length" tag="div" name="chip" class="ex-applied" role="group" :aria-label="en ? 'Applied filters' : 'Filtros aplicados'">
+          <button v-for="c in applied" :key="c.key" type="button" class="ex-chip" :aria-label="`${en ? 'Remove' : 'Quitar'}: ${c.label}`" @click="c.clear()">
+            {{ c.label }}<Icon name="close" :size="14" />
           </button>
-          <button type="button" class="ex-clear" @click="clearAll">{{ lang === 'en' ? 'Clear all' : 'Limpiar todo' }}</button>
-        </div>
+          <button key="all" type="button" class="ex-clear" @click="reset">{{ en ? 'Clear all' : 'Limpiar todo' }}</button>
+        </TransitionGroup>
 
-        <!-- What is picked on the map; on phones it floats over the map instead -->
-        <div v-if="!isMobile && (selected || residential)" class="ex-pick">
-          <ListingSpotlight v-if="selected" :listing="selected" @close="selectedId = null" />
-          <ResidentialCard v-else-if="residential" :residential="residential" @close="residentialId = null" @tour="showTour(residential.id)" />
-        </div>
-
-        <div ref="scrollEl" class="ex-scroll" data-lenis-prevent>
-          <div v-if="results.length" class="ex-cards">
+        <div ref="scrollEl" class="ex-scroll" :data-lenis-prevent="isMobile ? undefined : ''">
+          <div v-if="loading" class="ex-cards" :aria-label="en ? 'Loading properties' : 'Cargando propiedades'" aria-busy="true">
+            <ListingCardSkeleton v-for="i in 6" :key="i" />
+          </div>
+          <div v-else-if="error && !listings.length" class="ex-state" role="alert">
+            <span class="ex-state-icon"><Icon name="alert" :size="26" /></span>
+            <p class="ex-state-title">{{ en ? 'We could not load the properties.' : 'No pudimos cargar las propiedades.' }}</p>
+            <p>{{ en ? 'Check your connection and try again.' : 'Revisa tu conexión e inténtalo de nuevo.' }}</p>
+            <button type="button" class="ex-solid" @click="refresh()">{{ en ? 'Try again' : 'Reintentar' }}</button>
+          </div>
+          <TransitionGroup v-else-if="results.length" tag="div" name="card" class="ex-cards">
             <ListingCard
               v-for="l in results"
               :key="l.id"
               :ref="el => setCardEl(l.id, el)"
               :listing="l"
               :active="l.id === selectedId"
+              :highlighted="l.id === hoveredId"
               mappable
               @select="selectFromList(l.id)"
-              @hover="on => hoveredId = on ? l.id : (hoveredId === l.id ? null : hoveredId)"
+              @hover="on => hover(l.id, on)"
             />
-          </div>
-          <div v-else class="ex-empty">
-            <p class="ex-empty-title">{{ lang === 'en' ? 'Nothing matches these filters' : 'No hay propiedades con estos filtros' }}</p>
-            <p>{{ lang === 'en' ? 'Try another zone or a higher price.' : 'Prueba otra zona o un precio más alto.' }}</p>
-            <button type="button" class="ex-clear ex-clear--solid" @click="clearAll">
-              {{ lang === 'en' ? 'Clear filters' : 'Limpiar filtros' }}
-            </button>
+          </TransitionGroup>
+          <div v-else class="ex-state">
+            <span class="ex-state-icon"><Icon :name="state.favorites ? 'heart' : 'search'" :size="26" /></span>
+            <p class="ex-state-title">{{ emptyTitle }}</p>
+            <p v-if="state.favorites && applied.length === 1">{{ en ? 'Tap the heart on a property to keep it here.' : 'Toca el corazón de una propiedad para tenerla aquí.' }}</p>
+            <p v-else>{{ en ? 'Try removing one, or start over.' : 'Prueba a quitar alguno o empieza de nuevo.' }}</p>
+            <button type="button" class="ex-solid" @click="reset">{{ state.favorites && applied.length === 1 ? (en ? 'See all properties' : 'Ver todas las propiedades') : (en ? 'Clear filters' : 'Limpiar filtros') }}</button>
           </div>
         </div>
+
+        <div class="ex-float">
+          <button type="button" class="ex-switch" @click="openMap()"><Icon name="map" :size="18" />{{ en ? 'Map' : 'Ver mapa' }}</button>
+        </div>
       </section>
+
+      <div
+        class="ex-split"
+        role="separator"
+        tabindex="0"
+        aria-orientation="vertical"
+        :aria-label="en ? 'Resize map and list' : 'Ajustar el tamaño del mapa y la lista'"
+        :aria-valuenow="Math.round(split)"
+        aria-valuemin="25"
+        aria-valuemax="70"
+        :title="en ? 'Drag to resize · double click to reset' : 'Arrastra para ajustar · doble clic para restablecer'"
+        @pointerdown="onSplitDown"
+        @pointermove="onSplitMove"
+        @pointerup="onSplitUp"
+        @pointercancel="onSplitUp"
+        @dblclick="setSplit(DEFAULT_SPLIT); saveLayout()"
+        @keydown="onSplitKey"
+      />
 
       <div class="ex-map">
         <ClientOnly>
           <ListingMap
+            v-if="mapUsed"
             ref="mapRef"
             :initial-view="restored?.map"
             :listings="results"
@@ -390,46 +381,56 @@ const resultsLabel = computed(() => {
             :extras="mainMapData"
             :residential-id="residentialId"
             :fit-key="fitKey"
-            :bottom-inset="mapInset"
+            :compact="isMobile"
+            :bottom-inset="panelHeight"
+            :expanded="mode === 'map'"
             @select="selectFromMap"
-            @moved="onMoved"
+            @hover="id => hoveredId = id"
+            @moved="b => pendingBbox = b"
             @panorama="showTour"
             @residential="selectResidential"
-          />
-          <template #fallback>
-            <div class="ex-map-fallback" />
-          </template>
+            @expand="setMode(mode === 'map' ? 'split' : 'map')"
+          >
+            <template #popup>
+              <ListingCard v-if="selected" :key="selected.id" :listing="selected" variant="popup" @close="selectedId = null" />
+            </template>
+          </ListingMap>
         </ClientOnly>
 
-        <button v-if="pendingBbox" type="button" class="ex-search-area" @click="searchArea">
-          <Icon name="search" :size="15" />
-          {{ lang === 'en' ? 'Search this area' : 'Buscar en esta zona' }}
-        </button>
+        <div v-if="mapOpen" class="ex-map-bar"><ListingFilterBar compact @all="filtersOpen = true" /></div>
 
-        <Transition name="ex-preview">
-          <div v-if="isMobile && selected" class="ex-preview">
-            <ListingCard :listing="selected" variant="preview" @close="selectedId = null" />
+        <Transition name="ex-rise">
+          <div v-if="!loading && !results.length" class="ex-notice" role="status">
+            {{ en ? 'No properties to show here' : 'No hay propiedades que mostrar aquí' }}
+            <button type="button" @click="reset">{{ en ? 'Clear filters' : 'Limpiar filtros' }}</button>
           </div>
-          <div v-else-if="isMobile && residential" class="ex-preview">
-            <ResidentialCard :residential="residential" @close="residentialId = null" @tour="showTour(residential.id)" />
+          <div v-else-if="areaIsEmpty" class="ex-notice" role="status">
+            {{ en ? 'No properties in this area' : 'No hay propiedades en esta zona' }}
+            <button type="button" @click="backToResults">{{ en ? 'Back to results' : 'Volver a los resultados' }}</button>
           </div>
+          <button v-else-if="pendingBbox" type="button" class="ex-search-area" @click="searchArea">
+            <Icon name="search" :size="16" />{{ en ? 'Search this area' : 'Buscar en esta zona' }}
+          </button>
         </Transition>
+
+        <div v-if="residential && !isMobile" class="ex-residential">
+          <ResidentialCard :residential="residential" @close="residentialId = null" @tour="showTour(residential.id)" />
+        </div>
+        <template v-if="mapOpen">
+          <button type="button" class="ex-switch ex-switch--list" :style="{ bottom: `calc(${panelHeight ? panelHeight + 14 : 20}px + ${panelHeight ? '0px' : 'env(safe-area-inset-bottom, 0px)'})` }" @click="closeMap">
+            <Icon name="list" :size="18" />{{ en ? 'List' : 'Ver lista' }}
+          </button>
+          <Transition name="ex-panel-up">
+            <MapPanel v-if="selected || residential" @close="selectedId = null; residentialId = null" @height="h => panelHeight = h">
+              <ListingCard v-if="selected" :key="selected.id" :listing="selected" variant="panel" @close="selectedId = null" />
+              <ResidentialCard v-else-if="residential" :residential="residential" @close="residentialId = null" @tour="showTour(residential.id)" />
+            </MapPanel>
+          </Transition>
+        </template>
       </div>
     </div>
 
-    <ListingFilterDialog
-      v-if="filtersOpen"
-      v-model:zone="zone"
-      v-model:max-price="maxPrice"
-      v-model:min-beds="minBeds"
-      :kind="kind"
-      :prices="priceOptions.map(p => ({ value: p, label: priceLabel(p) }))"
-      :show-beds="showBeds"
-      :results-label="resultsLabel"
-      :can-reset="hasFilters"
-      @close="filtersOpen = false"
-      @reset="clearAll"
-    />
+    <ListingFilterDialog v-if="filtersOpen" :results-label="resultsLabel" :can-reset="applied.length > 0" @close="filtersOpen = false" @reset="reset" />
 
     <ClientOnly>
       <PanoramaDialog
@@ -437,7 +438,7 @@ const resultsLabel = computed(() => {
         :key="openTour.title"
         :tour="openTour.tour"
         :title="openTour.title"
-        :back-label="lang === 'en' ? 'Back to map' : 'Volver al mapa'"
+        :back-label="en ? 'Back to map' : 'Volver al mapa'"
         @close="closeTour"
       />
     </ClientOnly>
@@ -445,298 +446,130 @@ const resultsLabel = computed(() => {
 </template>
 
 <style scoped>
-.sr-only {
-  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
-}
-
-.explorer {
-  /* The results panel: two columns of cards from ~1180px. */
-  --panel: clamp(400px, 52%, 840px);
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  height: calc(100dvh - 82px);
-  min-height: 560px;
-  border-top: 1px solid var(--color-border-soft);
-  -webkit-tap-highlight-color: transparent;
-}
+.explorer { height: calc(100dvh - var(--header-h)); min-height: 560px; background: var(--color-sand); -webkit-tap-highlight-color: transparent; }
 .explorer button, .explorer select { touch-action: manipulation; }
 
-/* --- Toolbar --- */
-/* Floats over the map; the gaps between controls still drag it. */
-.ex-toolbar {
-  position: absolute;
-  top: 16px;
-  left: 16px;
-  right: calc(var(--panel) + 16px);
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  pointer-events: none;
-}
-.ex-toolbar > * > * { pointer-events: auto; }
-.ex-kinds, .ex-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ex-kind {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 42px;
-  padding: 0 15px;
-  border-radius: 999px;
-  border: 1px solid transparent;
-  box-shadow: 0 2px 10px rgba(37, 29, 20, .14);
-  background: var(--color-white);
-  color: var(--color-ink);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
-}
-@media (hover: hover) and (pointer: fine) {
-  .ex-kind:hover { border-color: var(--kc, var(--color-ink)); }
-}
-.ex-kind:active, .ex-more:active, .ex-chip:active { transform: scale(.97); }
-.ex-kind.is-active { background: var(--kc, var(--color-ink)); border-color: var(--kc, var(--color-ink)); color: var(--color-white); }
-.ex-kind.is-active .ex-kind-dot { background: var(--color-white); }
-.ex-kind:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
-.ex-kind-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--kc); flex: none; }
-.ex-kind-count { font-size: 13px; font-weight: 700; opacity: .8; }
+/* --- Map | separator | list --- */
+.ex-body { display: grid; height: 100%; padding: 0 0 16px 16px; grid-template: 'map split list' 100% / minmax(300px, var(--map)) 20px minmax(400px, 1fr); }
+.ex-panel { grid-area: list; display: flex; flex-direction: column; min-width: 0; min-height: 0; container: catalogue / inline-size; }
+.ex-split { grid-area: split; position: relative; cursor: col-resize; touch-action: none; }
+.ex-split::before { content: ''; position: absolute; top: 50%; left: 50%; width: 5px; height: 52px; margin: -26px 0 0 -2.5px; border-radius: 999px; background: var(--color-sand-muted); transition: background-color .15s ease, transform .2s var(--ease-out); }
+.ex-split:focus-visible { box-shadow: none; }
+.ex-split:focus-visible::before, .is-dragging .ex-split::before { background: var(--color-forest); transform: scaleY(1.3); }
+.ex-map { grid-area: map; position: relative; isolation: isolate; min-width: 0; min-height: 0; overflow: hidden; border-radius: 18px; background: var(--color-sand-deep); }
+.is-dragging { user-select: none; cursor: col-resize; }
+.is-list .ex-body { padding-left: 0; grid-template: 'list' 100% / minmax(0, 1fr); }
+.is-list .ex-split, .is-list .ex-map { display: none; }
+.is-map .ex-body { padding-right: 16px; grid-template: 'list' auto 'map' minmax(0, 1fr) / minmax(0, 1fr); }
+.is-map .ex-split, .is-map .ex-scroll { display: none; }
+.is-map .ex-panel { position: relative; z-index: 2; }
+.is-map .ex-head, .is-map .ex-filters, .is-map .ex-applied { padding-left: 0; padding-right: 0; }
 
-.ex-select select, .ex-sort select {
-  appearance: none;
-  min-height: 42px;
-  padding: 0 34px 0 15px;
-  border-radius: 999px;
-  border: 1px solid var(--color-border);
-  background: var(--color-white) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23251D14' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-ink);
-  cursor: pointer;
+/* --- Head and filters --- */
+.ex-head, .ex-filters, .ex-applied { flex: none; padding: 0 24px 0 6px; }
+.is-list .ex-head, .is-list .ex-filters, .is-list .ex-applied, .is-list .ex-scroll { padding-left: 24px; }
+.ex-head { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; padding-top: 14px; padding-bottom: 14px; }
+.ex-title { min-width: 0; }
+.ex-title h1 { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: clamp(20px, 3.4cqi, 26px); line-height: 1.2; letter-spacing: -.02em; color: var(--color-ink); }
+.ex-title p { margin: 2px 0 0; font-size: 14.5px; color: var(--color-ink-soft); }
+.ex-tools { display: flex; flex: none; gap: 8px; }
+.ex-sort select, .ex-toggle { min-height: 44px; border: 1px solid var(--color-border); border-radius: 14px; background-color: var(--color-white); color: var(--color-ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.ex-sort select {
+  appearance: none; max-width: 190px; padding: 0 36px 0 14px; text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23292820' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 13px center;
 }
-.ex-select select:focus-visible, .ex-sort select:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
-.ex-filters select { border-color: transparent; box-shadow: 0 2px 10px rgba(37, 29, 20, .14); }
-.ex-select select.is-set { border-color: var(--color-forest); box-shadow: inset 0 0 0 1px var(--color-forest); }
-.ex-more {
-  display: none;
-  align-items: center;
-  gap: 7px;
-  flex: none;
-  min-height: 42px;
-  padding: 0 14px;
-  border: 1px solid var(--color-ink);
-  border-radius: 999px;
-  background: var(--color-ink);
-  color: var(--color-sand);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-}
-.ex-more-count { display: grid; place-items: center; min-width: 20px; height: 20px; border-radius: 999px; background: var(--color-gold-light); color: var(--color-ink); font-size: 12.5px; }
-.ex-applied { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 0 20px 10px; }
+.ex-sort select:focus-visible, .ex-toggle:focus-visible { border-radius: 14px; }
+.ex-toggle { display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; white-space: nowrap; }
+.ex-filters { position: relative; z-index: 5; padding-bottom: 12px; }
+.ex-bar-compact { display: none; }
+.ex-applied { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding-bottom: 12px; }
 .ex-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 34px;
-  padding: 0 11px 0 13px;
-  border-radius: 999px;
-  border: 1px solid rgba(47, 82, 51, .3);
-  background: rgba(47, 82, 51, .1);
-  color: var(--color-forest-dark);
-  font: inherit;
-  font-size: 13.5px;
-  font-weight: 600;
-  cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px 0 13px; border: 0; border-radius: 999px;
+  background: var(--color-sage); color: var(--color-forest-dark); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer;
+  transition: transform .15s var(--ease-out), opacity .15s ease;
 }
-.ex-clear {
-  padding: 8px 10px;
-  border: none;
-  background: transparent;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--color-terracotta);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
+.ex-chip:active { transform: scale(.96); }
+.ex-chip:focus-visible, .ex-clear:focus-visible { border-radius: 999px; }
+.chip-enter-from { opacity: 0; transform: scale(.94); }
+.ex-clear { min-height: 34px; padding: 0 10px; border: 0; background: none; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--color-coffee); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+/* --- Cards --- */
+.ex-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 24px 24px 6px; scrollbar-width: thin; scrollbar-color: var(--color-sand-muted) transparent; }
+.ex-cards { display: grid; gap: 20px; }
+@container catalogue (min-width: 520px) { .ex-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container catalogue (min-width: 960px) { .ex-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container catalogue (min-width: 1300px) { .ex-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.card-enter-active { transition: opacity .2s ease; }
+.card-enter-from { opacity: 0; }
+/* What no longer matches goes at once: waiting would leave gaps in the grid. */
+.card-leave-active, .chip-leave-active { display: none; }
+
+.ex-state { display: grid; justify-items: center; gap: 6px; max-width: 380px; margin: 0 auto; padding: 56px 16px; text-align: center; font-size: 15px; color: var(--color-ink-soft); }
+.ex-state p { margin: 0; }
+.ex-state-icon { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 10px; border-radius: 50%; background: var(--color-sage); color: var(--color-forest); }
+.ex-state-title { font-family: var(--font-display); font-weight: 700; font-size: 19px; line-height: 1.3; color: var(--color-ink); text-wrap: balance; }
+.ex-solid { min-height: 46px; margin-top: 14px; padding: 0 20px; border: 0; border-radius: 14px; background: var(--color-forest); color: var(--color-white); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; transition: transform .15s var(--ease-out); }
+.ex-solid:active, .ex-search-area:active { transform: scale(.97); }
+.ex-solid:focus-visible { border-radius: 14px; }
+
+/* --- Over the map --- */
+/* On desktop the search button is at the bottom, clear of the selected card. */
+.ex-search-area, .ex-notice {
+  position: absolute; top: 14px; left: 0; right: 0; z-index: 500; width: max-content; max-width: calc(100% - 140px); margin: 0 auto;
+  border-radius: 14px; font: inherit; font-size: 14px; font-weight: 600; box-shadow: 0 4px 14px -2px rgba(41, 40, 32, .28);
 }
-.ex-clear--solid {
-  margin-top: 6px;
-  padding: 10px 18px;
-  border-radius: 999px;
-  background: var(--color-forest);
-  color: var(--color-sand);
-  text-decoration: none;
+.ex-search-area { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 0; background: var(--color-forest); color: var(--color-white); cursor: pointer; }
+@media (min-width: 881px) { .ex-search-area { top: auto; bottom: 66px; } }
+.ex-search-area:focus-visible { border-radius: 14px; box-shadow: var(--shadow-focus); }
+.ex-notice { padding: 11px 18px 4px; background: var(--color-white); color: var(--color-ink); text-align: center; }
+.ex-notice button { display: block; min-height: 40px; margin: 0 auto; padding: 0 10px; border: 0; background: none; color: var(--color-forest); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ex-residential { position: absolute; left: 14px; right: 14px; bottom: 66px; z-index: 500; max-width: 440px; }
+.ex-rise-enter-active { transition: opacity .18s ease, transform .22s var(--ease-out); }
+.ex-rise-enter-from { opacity: 0; transform: translateY(-8px); }
+.ex-panel-up-enter-active { transition: transform .28s var(--ease-drawer); }
+.ex-panel-up-leave-active { transition: transform .18s var(--ease-out); }
+.ex-panel-up-enter-from, .ex-panel-up-leave-to { transform: translateY(100%); }
+.ex-float { display: none; }
+.ex-switch {
+  display: inline-flex; align-items: center; gap: 9px; min-height: 50px; padding: 0 22px; border: 0; border-radius: 999px;
+  background: var(--color-ink); color: var(--color-white); font: inherit; font-size: 15px; font-weight: 600; white-space: nowrap;
+  box-shadow: 0 8px 22px -6px rgba(41, 40, 32, .5); cursor: pointer; transition: transform .15s var(--ease-out);
+}
+.ex-switch:active { transform: scale(.96); }
+.ex-switch:focus-visible { border-radius: 999px; }
+
+@media (hover: hover) and (pointer: fine) {
+  .ex-split:hover::before { background: var(--color-forest); }
+  .ex-toggle:hover, .ex-sort select:hover { border-color: var(--color-leaf); }
+  .ex-chip:hover { background: #cfd9c9; }
+  .ex-solid:hover, .ex-search-area:hover { background: var(--color-forest-dark); }
 }
 
-/* --- Body: list | map --- */
-.ex-body {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--panel);
-}
-.ex-list {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  background: var(--color-sand);
-  position: relative;
-  z-index: 1;
-  grid-area: 1 / 2;
-  /* Its rounded edge overlaps the map. */
-  margin-left: -24px;
-  border-radius: 24px 0 0 24px;
-  box-shadow: -8px 0 24px -12px rgba(37, 29, 20, .3);
-}
-.ex-pick { flex: none; padding: 2px 20px 16px; }
-.ex-list-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 18px 20px 12px;
-}
-.ex-handle { display: none; }
-.ex-count {
-  margin: 0;
-  flex: none;
-  white-space: nowrap;
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 24px;
-  letter-spacing: -.02em;
-  color: var(--color-ink);
-}
-.ex-sort { min-width: 0; }
-.ex-sort select { width: 100%; text-overflow: ellipsis; font-size: 13.5px; min-height: 40px; }
-.ex-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 24px; }
-.ex-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 18px; }
-.ex-empty { padding: 32px 4px; text-align: center; color: var(--color-ink-soft); font-size: 14.5px; }
-.ex-empty p { margin: 0 0 6px; }
-.ex-empty-title { font-family: var(--font-display); font-weight: 700; font-size: 17px; color: var(--color-ink); }
-
-.ex-map { position: relative; isolation: isolate; grid-area: 1 / 1; min-width: 0; min-height: 0; }
-.ex-map-fallback { width: 100%; height: 100%; background: var(--color-sand-deep); }
-.ex-search-area {
-  position: absolute;
-  bottom: 96px;
-  left: calc(50% - 12px);
-  white-space: nowrap;
-  transform: translateX(-50%);
-  z-index: 500;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 10px 16px;
-  border: none;
-  border-radius: 999px;
-  background: var(--color-forest);
-  color: var(--color-white);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  box-shadow: 0 4px 12px rgba(37,29,20,.3);
-  cursor: pointer;
-}
-.ex-search-area:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
-.ex-preview {
-  position: absolute;
-  left: 16px;
-  bottom: 24px;
-  z-index: 500;
-  width: min(440px, calc(100% - 32px));
-}
-.ex-preview-enter-active, .ex-preview-leave-active { transition: opacity .2s ease, transform .25s var(--ease-out); }
-.ex-preview-enter-from, .ex-preview-leave-to { opacity: 0; transform: translateY(10px); }
-
-/* Small laptops: the four kinds fit in one row over the map. */
-@media (min-width: 881px) and (max-width: 1240px) {
-  .explorer { --panel: clamp(400px, 46%, 840px); }
-  .ex-kind { gap: 6px; padding: 0 12px; font-size: 13.5px; }
-  .ex-kind-count { display: none; }
-  .ex-kinds { gap: 6px; }
-}
-
-/* --- Mobile: map fills the screen, results become a bottom sheet --- */
+/* --- Phones and small tablets: the list, or the map on the whole screen --- */
 @media (max-width: 880px) {
-  .ex-toolbar {
-    position: relative; inset: auto; flex-wrap: nowrap; padding: 10px 16px 10px 0;
-    background: var(--color-sand); border-bottom: 1px solid var(--color-border); pointer-events: auto;
-  }
-  .ex-kind { box-shadow: none; border-color: var(--color-border); }
-  .ex-kind.is-active { border-color: transparent; }
-  .ex-search-area { bottom: auto; top: 14px; left: 50%; }
-  .ex-pick { display: none; }
-  .ex-kinds {
-    flex: 1;
-    flex-wrap: nowrap;
-    min-width: 0;
-    padding: 3px 24px 3px 16px;
-    margin: -3px 0;
-    position: relative;
-    overflow-x: auto;
-    scrollbar-width: none;
-    /* Fades out where it scrolls, so the cut reads as "there is more". */
-    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
-  }
-  .ex-kinds::-webkit-scrollbar { display: none; }
-  .ex-filters { display: none; }
-  .ex-more { display: inline-flex; }
-  .ex-count { font-size: 20px; }
-  .ex-applied { padding: 0 16px 10px; }
-  /* Under 16px iOS zooms the page when the select is focused. */
-  .ex-sort select { font-size: 16px; }
-
-  .ex-body { display: block; overflow: hidden; }
-  .ex-map { position: absolute; inset: 0; }
-  .ex-list {
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 0;
-    height: 100%;
-    z-index: 600;
-    margin: 0;
-    border-radius: 18px 18px 0 0;
-    box-shadow: 0 -6px 20px -6px rgba(37,29,20,.3);
-    transition: transform .32s var(--ease-out);
-    will-change: transform;
-  }
-  /* Pre-hydration resting position (the inline transform takes over once
-     mounted), so the sheet never covers the whole map on first paint. */
-  .ex-list.is-half { transform: translate3d(0, 48%, 0); }
-  .ex-list-head {
-    position: relative;
-    padding: 22px 16px 10px;
-    touch-action: none;
-    cursor: grab;
-  }
-  .ex-handle {
-    display: block;
-    position: absolute;
-    top: 8px;
-    left: 50%;
-    width: 40px;
-    height: 5px;
-    margin-left: -20px;
-    border-radius: 999px;
-    background: var(--color-sand-muted);
-  }
-  .ex-scroll { padding: 4px 16px 32px; }
-  /* Sitting just above the peeking sheet. */
-  .ex-preview { left: 12px; right: 12px; width: auto; bottom: calc(132px + 12px); }
+  .explorer { height: auto; min-height: calc(100dvh - var(--header-h)); }
+  .ex-body, .is-list .ex-body, .is-map .ex-body { display: block; height: auto; padding: 0; }
+  .ex-split, .ex-map, .ex-toggle, .ex-bar-full { display: none !important; }
+  .map-open .ex-map { display: block !important; position: fixed; inset: 0; z-index: 1100; height: 100dvh; border-radius: 0; }
+  .is-map .ex-scroll { display: block; }
+  .ex-panel { display: block; }
+  .ex-panel .ex-head { padding: 18px 16px 6px; }
+  .ex-title h1 { font-size: 22px; }
+  .ex-sort select { max-width: min(205px, 42vw); font-size: 16px; }
+  .ex-bar-compact { display: flex; }
+  .ex-panel .ex-filters { position: sticky; top: var(--header-h); z-index: 20; padding: 8px 16px 10px; background: var(--color-sand); transition: transform .3s var(--ease-out); }
+  .ex-panel .ex-filters.is-raised { transform: translateY(calc(var(--header-h) * -1)); }
+  .ex-panel .ex-applied { padding: 2px 16px 12px; }
+  .ex-chip, .ex-clear { min-height: 40px; }
+  .ex-panel .ex-scroll { overflow: visible; padding: 4px 16px 24px; }
+  .ex-float { display: flex; justify-content: center; position: sticky; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 15; height: 0; margin-top: 40px; align-items: flex-end; pointer-events: none; }
+  .ex-float .ex-switch { flex: none; pointer-events: auto; }
+  .ex-map-bar { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; z-index: 550; padding: 6px; border-radius: 18px; background: rgba(245, 242, 233, .96); box-shadow: 0 4px 16px -4px rgba(41, 40, 32, .3); }
+  .ex-search-area, .ex-notice { top: 86px; }
+  .ex-switch--list { position: absolute; left: 50%; z-index: 560; translate: -50% 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ex-list, .ex-preview-enter-active, .ex-preview-leave-active { transition: none; }
+  .ex-panel .ex-filters, .ex-chip, .ex-solid, .ex-switch, .ex-split::before, .ex-rise-enter-active, .ex-panel-up-enter-active, .ex-panel-up-leave-active { transition: none; }
 }
 </style>

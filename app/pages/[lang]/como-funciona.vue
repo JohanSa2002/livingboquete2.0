@@ -169,7 +169,7 @@ const STEPS = [
 .how-sub {
   font-size: 16.5px;
   line-height: 1.65;
-  color: rgba(245,240,232,.82);
+  color: rgba(245, 242, 233,.82);
   max-width: 560px;
   margin: 0;
 }

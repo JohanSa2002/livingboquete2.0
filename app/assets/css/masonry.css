@@ -35,7 +35,7 @@
   outline: none;
 }
 .masonry-item-wrapper:focus-visible > .masonry-item-img {
-  box-shadow: 0 0 0 3px rgba(93,138,90,.65), 0px 10px 50px -10px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 0 0 3px rgba(90, 128, 102,.65), 0px 10px 50px -10px rgba(0, 0, 0, 0.2);
 }
 
 .masonry-item-label {

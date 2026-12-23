@@ -148,7 +148,7 @@ const waHref = `https://wa.me/${CONTACT_WHATSAPP.number}?text=${encodeURICompone
 .guar-head .eyebrow { color: var(--color-gold-light); }
 .guar-head .stays-h2 { color: var(--color-cream); }
 .guar-head .stays-h2 em { color: var(--color-gold-pale); }
-.guar-head .stays-sec-sub { color: rgba(245, 240, 232, .82); }
+.guar-head .stays-sec-sub { color: rgba(245, 242, 233, .82); }
 .guar-more { color: var(--color-gold-light); font-weight: 700; text-decoration: none; white-space: nowrap; }
 .guar-more:hover { text-decoration: underline; }
 
@@ -171,7 +171,7 @@ const waHref = `https://wa.me/${CONTACT_WHATSAPP.number}?text=${encodeURICompone
    without going back to a solid slab. */
 .guar-item.is-lead {
   grid-row: span 2;
-  background: rgba(47, 82, 51, .52);
+  background: rgba(49, 77, 58, .52);
   border-color: rgba(232, 217, 184, .26);
   display: flex;
   flex-direction: column;
@@ -192,7 +192,7 @@ const waHref = `https://wa.me/${CONTACT_WHATSAPP.number}?text=${encodeURICompone
   pointer-events: none;
 }
 @media (hover: hover) and (pointer: fine) {
-  .guar-item.is-lead:hover { background: rgba(47, 82, 51, .62); }
+  .guar-item.is-lead:hover { background: rgba(49, 77, 58, .62); }
 }
 /* Last pillar spans the two remaining columns and goes horizontal: icon and
    title on the left, copy + WhatsApp line on the right — fills the row and
@@ -232,7 +232,7 @@ const waHref = `https://wa.me/${CONTACT_WHATSAPP.number}?text=${encodeURICompone
   color: var(--color-cream);
 }
 .guar-item.is-lead h3 { font-size: 26px; }
-.guar-item p { font-size: 14.5px; line-height: 1.6; color: rgba(245, 240, 232, .84); margin: 0; }
+.guar-item p { font-size: 14.5px; line-height: 1.6; color: rgba(245, 242, 233, .84); margin: 0; }
 .guar-item.is-lead p { font-size: 15px; max-width: 34ch; }
 .guar-wa {
   display: inline-flex;

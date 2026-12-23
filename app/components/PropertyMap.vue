@@ -62,6 +62,6 @@ onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
-  <div ref="mapEl" style="width:100%;height:300px;border-radius:16px;overflow:hidden;border:1px solid rgba(37,29,20,.1)" />
+  <div ref="mapEl" style="width:100%;height:300px;border-radius:16px;overflow:hidden;border:1px solid rgba(41, 40, 32,.1)" />
 </template>
 

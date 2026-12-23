@@ -3,7 +3,6 @@ import { AMEN_LABELS } from '#shared/utils/constants'
 import { getTour } from '#shared/tours'
 import { getProject } from '#shared/projects'
 import type { LandListing, Listing, ListingSummary, Rental, RentListing, SaleListing } from '#shared/types/content'
-import type { IconName } from '~/components/Icon.vue'
 
 const route = useRoute()
 const { lang, localePath, t } = useLocale()
@@ -21,10 +20,12 @@ function asRental(l: Listing | ListingSummary | null | undefined): Rental | null
   return { ...r, host: { ...r.contact, email: r.contact?.email ?? '' } } as unknown as Rental
 }
 
-const { data: listing } = await useContentItem('listings', id)
-if (!listing.value) {
-  await navigateTo(localePath('/propiedades'))
-}
+// `lazy`: the page opens at once with a placeholder instead of waiting on the
+// previous one. A listing that is gone says so, with a real 404 for crawlers.
+const { data: listing, error, refresh } = await useContentItem('listings', id, { lazy: true })
+const missing = computed(() => error.value?.statusCode === 404)
+const event = useRequestEvent()
+if (event && !listing.value) setResponseStatus(event, missing.value ? 404 : 503)
 const stay = computed(() => asRental(listing.value))
 const purchase = computed(() =>
   listing.value && listing.value.kind !== 'rent' ? listing.value as SaleListing | LandListing : null,
@@ -32,7 +33,7 @@ const purchase = computed(() =>
 
 // Similar listings: same zone first, then overlapping amenities/type — best
 // effort with the catalog we actually have, not a real recommendation engine.
-const { data: otherListings } = await useContentList('listings', { exclude: id })
+const { data: otherListings } = await useContentList('listings', { exclude: id, lazy: true })
 // Same kind, same zone first, newest catalogue order otherwise.
 const purchaseSimilar = computed(() => {
   const cur = purchase.value
@@ -56,12 +57,6 @@ const SIMILAR = computed(() => {
   }
   return rentals.sort((a, b) => score(b) - score(a)).slice(0, 4)
 })
-
-// Same stroke-icon set used on the explorer's cards.
-const AMEN_ICON: Record<string, IconName> = {
-  wifi: 'wifi', kitchen: 'kitchen', view: 'mountain', parking: 'car',
-  fireplace: 'flame', pool: 'waves', pets: 'paw', furnished: 'sofa',
-}
 
 // "Campo vacío = sección oculta": the breakdown only renders when the admin
 // actually filled these in — never a fabricated $0.
@@ -125,8 +120,8 @@ const availabilityInfo = computed(() => {
 })
 
 usePageSeo(() => ({
-  title: `${listing.value?.name.es ?? ''} · MIKA Homes`,
-  titleEn: `${listing.value?.name.en ?? ''} · MIKA Homes`,
+  title: `${listing.value?.name.es ?? (error.value ? 'Propiedad no disponible' : 'Propiedad')} · MIKA Homes`,
+  titleEn: `${listing.value?.name.en ?? (error.value ? 'Property not available' : 'Property')} · MIKA Homes`,
   description: listing.value?.short?.es || listing.value?.desc?.es,
   descriptionEn: listing.value?.short?.en || listing.value?.desc?.en,
   image: hasPhoto(listing.value?.img) ? listing.value?.img : undefined,
@@ -300,7 +295,7 @@ const requestModal = ref<{ openModal: () => void } | null>(null)
                 {{ lang === 'en' ? 'Reviews' : 'Reseñas' }}
               </h2>
               <div style="display:flex;flex-direction:column;gap:18px">
-                <div v-for="(rv, i) in (stay.reviewsList ?? [])" :key="i" style="background:#fff;border:1px solid rgba(37,29,20,.09);border-radius:16px;padding:20px">
+                <div v-for="(rv, i) in (stay.reviewsList ?? [])" :key="i" style="background:#fff;border:1px solid rgba(41, 40, 32,.09);border-radius:16px;padding:20px">
                   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
                     <div style="display:flex;align-items:center;gap:10px">
                       <div style="width:38px;height:38px;border-radius:50%;background:var(--color-sand-deep);color:var(--color-terracotta);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px">{{ rv.name[0] }}</div>
@@ -353,7 +348,7 @@ const requestModal = ref<{ openModal: () => void } | null>(null)
                 {{ lang === 'en' ? 'How do the contract and deposit work?' : '¿Cómo funciona el contrato y el depósito?' }}
               </NuxtLink>
 
-              <div v-if="hasCostBreakdown" style="border-top:1px solid rgba(37,29,20,.12);padding-top:18px;margin-bottom:6px">
+              <div v-if="hasCostBreakdown" style="border-top:1px solid rgba(41, 40, 32,.12);padding-top:18px;margin-bottom:6px">
                 <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--color-ink-faint);margin-bottom:12px">
                   {{ lang === 'en' ? 'Move-in costs' : 'Costos al mudarte' }}
                 </div>
@@ -373,7 +368,7 @@ const requestModal = ref<{ openModal: () => void } | null>(null)
                     </span>
                   </div>
                 </div>
-                <div v-if="(stay.deposit ?? 0) > 0" style="display:flex;justify-content:space-between;border-top:1px dashed rgba(37,29,20,.18);margin-top:12px;padding-top:12px;font-size:14.5px">
+                <div v-if="(stay.deposit ?? 0) > 0" style="display:flex;justify-content:space-between;border-top:1px dashed rgba(41, 40, 32,.18);margin-top:12px;padding-top:12px;font-size:14.5px">
                   <span style="font-weight:700;color:var(--color-ink)">{{ lang === 'en' ? 'First payment' : 'Primer pago' }}</span>
                   <span style="font-weight:800;color:var(--color-ink)">{{ usd(firstMonthTotal) }}</span>
                 </div>
@@ -384,7 +379,7 @@ const requestModal = ref<{ openModal: () => void } | null>(null)
                 </p>
               </div>
 
-              <div style="border-top:1px solid rgba(37,29,20,.12);padding-top:18px;display:flex;flex-direction:column;gap:12px;margin-bottom:20px">
+              <div style="border-top:1px solid rgba(41, 40, 32,.12);padding-top:18px;display:flex;flex-direction:column;gap:12px;margin-bottom:20px">
                 <div v-if="stay.verified" style="display:flex;align-items:center;justify-content:space-between;font-size:14px;color:var(--color-ink-soft)">
                   <span style="display:flex;align-items:center;gap:7px"><Icon name="check" :size="15" />{{ lang === 'en' ? 'Verified property' : 'Propiedad verificada' }}</span>
                   <span v-if="verifiedDateFmt" style="font-weight:700;color:var(--color-ink)">{{ t(verifiedDateFmt) }}</span>
@@ -403,7 +398,7 @@ const requestModal = ref<{ openModal: () => void } | null>(null)
                 </div>
               </div>
 
-              <div style="border-top:1px solid rgba(37,29,20,.12);padding-top:18px">
+              <div style="border-top:1px solid rgba(41, 40, 32,.12);padding-top:18px">
                 <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--color-ink-faint);margin-bottom:10px">
                   {{ lang === 'en' ? 'Contact' : 'Contacto' }}
                 </div>
@@ -442,9 +437,36 @@ const requestModal = ref<{ openModal: () => void } | null>(null)
         </div>
       </section>
   </div>
+
+  <section v-else-if="error" class="gone" role="alert">
+    <span class="gone-icon"><Icon :name="missing ? 'home' : 'alert'" :size="30" /></span>
+    <h1>{{ missing ? (en ? 'This property is no longer available' : 'Esta propiedad ya no está disponible') : (en ? 'We could not load this property' : 'No pudimos cargar esta propiedad') }}</h1>
+    <p>{{ missing ? (en ? 'It may have been rented, sold or taken down. There are others in Boquete.' : 'Puede que se haya alquilado, vendido o retirado. Hay otras en Boquete.') : (en ? 'Check your connection and try again.' : 'Revisa tu conexión e inténtalo de nuevo.') }}</p>
+    <div class="gone-actions">
+      <button v-if="!missing" type="button" class="btn btn-primary" @click="refresh()">{{ en ? 'Try again' : 'Reintentar' }}</button>
+      <NuxtLink v-else :to="localePath('/propiedades')" class="btn btn-primary">{{ en ? 'See properties' : 'Ver propiedades' }}</NuxtLink>
+    </div>
+  </section>
+
+  <div v-else class="wait" role="status" :aria-label="en ? 'Loading property' : 'Cargando propiedad'">
+    <div class="skeleton wait-photo" />
+    <div class="wait-body">
+      <div class="skeleton" style="width:min(420px,70%);height:34px" />
+      <div class="skeleton" style="width:min(260px,50%);height:20px" />
+      <div class="skeleton" style="height:120px;margin-top:16px" />
+    </div>
+  </div>
 </template>
 
 <style scoped>
+.gone { display: grid; justify-items: center; align-content: center; gap: 10px; min-height: 70dvh; padding: 72px 26px; text-align: center; }
+.gone-icon { display: grid; place-items: center; width: 76px; height: 76px; margin-bottom: 10px; border-radius: 50%; background: var(--color-sage); color: var(--color-forest); }
+.gone h1 { margin: 0; max-width: 560px; font-family: var(--font-display); font-weight: 700; font-size: clamp(25px, 3.4vw, 34px); line-height: 1.2; letter-spacing: -.02em; color: var(--color-ink); text-wrap: balance; }
+.gone p { margin: 0; max-width: 440px; font-size: 16px; line-height: 1.55; color: var(--color-ink-soft); }
+.gone-actions { margin-top: 16px; }
+.wait { min-height: 100dvh; }
+.wait-photo { height: clamp(460px, 74svh, 760px); border-radius: 0; }
+.wait-body { display: grid; gap: 14px; max-width: 1120px; margin: 0 auto; padding: 40px 26px; }
 .rental { padding-bottom: 96px; }
 .rental-main { max-width: 1120px; margin: 0 auto; padding-top: 72px; }
 .rental-lead { margin: 0 0 20px; font-size: clamp(21px, 2.2vw, 26px); line-height: 1.4; letter-spacing: -.01em; font-weight: 500; color: var(--color-ink); text-wrap: pretty; }

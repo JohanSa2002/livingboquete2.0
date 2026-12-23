@@ -86,7 +86,7 @@ async function submitLead() {
         <h2 style="font-family:var(--font-accent);font-weight:700;font-size:clamp(32px,4.2vw,52px);line-height:1.08;letter-spacing:-.01em;margin:0 0 20px;color:var(--color-cream)">
           {{ lang === 'en' ? 'Before you plan the move, get the full picture.' : 'Antes de planear la mudanza, ten el panorama completo.' }}
         </h2>
-        <p style="font-size:16px;line-height:1.65;color:rgba(245,240,232,.72);margin:0 0 32px;max-width:440px">
+        <p style="font-size:16px;line-height:1.65;color:rgba(245, 242, 233,.72);margin:0 0 32px;max-width:440px">
           {{ lang === 'en'
             ? 'Our practical introduction to retiring in Boquete brings the important questions into one calm, readable place.'
             : 'Nuestra guía práctica para retirarse en Boquete reúne las preguntas importantes en un solo lugar, claro y accesible.' }}
@@ -240,7 +240,7 @@ async function submitLead() {
   width: 100%;
   padding: 12px 14px;
   border-radius: 8px;
-  border: 1px solid rgba(37, 29, 20, .16);
+  border: 1px solid rgba(41, 40, 32, .16);
   background: rgba(255, 255, 255, .82);
   color: var(--color-ink);
   font-size: 15px;
@@ -249,7 +249,7 @@ async function submitLead() {
   box-sizing: border-box;
   transition: border-color .2s ease, box-shadow .2s ease, background-color .2s ease;
 }
-.lead-input:focus, .lead-select:focus { border-color: var(--color-forest); background: var(--color-white); box-shadow: 0 0 0 3px rgba(93,138,90,.22); }
+.lead-input:focus, .lead-select:focus { border-color: var(--color-forest); background: var(--color-white); box-shadow: 0 0 0 3px rgba(90, 128, 102,.22); }
 .lead-input::placeholder { color: var(--color-ink-faint); }
 .lead-select { appearance: auto; cursor: pointer; }
 

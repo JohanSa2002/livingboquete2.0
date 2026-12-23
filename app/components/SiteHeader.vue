@@ -4,6 +4,9 @@ import { NAV } from '#shared/utils/constants'
 const route = useRoute()
 const { lang, localePath, altPath, t } = useLocale()
 const { $lenis } = useNuxtApp()
+const favorites = useFavorites()
+favorites.syncTabs()
+const favoritesLabel = computed(() => (lang.value === 'en' ? 'Saved' : 'Favoritos'))
 
 // Language toggle: real links to the equivalent path in the other locale, not
 // a client-side content swap — the URL is the source of truth for which
@@ -69,7 +72,8 @@ watch(() => route.fullPath, () => {
 
 // --- Header hide-on-scroll -------------------------------------------------
 const scrolled = ref(false)
-const hidden = ref(false)
+// Shared: the explorer's filter bar sticks under the header and moves with it.
+const hidden = useState('header-hidden', () => false)
 let lastY = 0
 
 function onScroll() {
@@ -130,7 +134,7 @@ function onNavFocusOut(e: FocusEvent) {
 function scrollToContacto(smooth = true) {
   const target = document.getElementById('contacto')
   if (!target) return
-  const HEADER = 94
+  const HEADER = 68
   const rect = target.getBoundingClientRect()
   const sectionCenterDoc = rect.top + window.scrollY + rect.height / 2
   const visibleCenter = HEADER + (window.innerHeight - HEADER) / 2
@@ -208,7 +212,12 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
         </NuxtLink>
       </nav>
 
-      <div class="header-zone-end" style="display:flex;align-items:center;gap:12px">
+      <div class="header-zone-end" style="display:flex;align-items:center;gap:8px">
+        <NuxtLink :to="`${localePath('/propiedades')}?favoritas=1`" class="header-fav" :aria-label="`${favoritesLabel}: ${favorites.ids.value.length}`">
+          <Icon name="heart" :size="20" />
+          <span class="header-fav-text">{{ favoritesLabel }}</span>
+          <span v-if="favorites.ids.value.length" class="header-fav-count num">{{ favorites.ids.value.length }}</span>
+        </NuxtLink>
         <div ref="langEl" class="lang-menu desktop-lang-toggle" @keydown.esc="closeLang(true)">
           <button
             ref="langBtn"
@@ -244,7 +253,7 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
         <button
           class="mobile-burger"
           :class="{ 'is-open': menuOpen }"
-          style="display:none;border-radius:var(--radius-md);width:42px;height:42px;cursor:pointer;align-items:center;justify-content:center;flex-direction:column;gap:4px"
+          style="display:none;border-radius:var(--radius-md);width:44px;height:44px;cursor:pointer;align-items:center;justify-content:center;flex-direction:column;gap:4px"
           :aria-label="lang === 'en' ? 'Open menu' : 'Abrir menú'"
           :aria-expanded="menuOpen"
           @click="menuOpen = !menuOpen"
@@ -255,7 +264,6 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
         </button>
       </div>
     </div>
-    <div class="site-header-fade" aria-hidden="true" />
   </header>
 
   <!-- Mobile overlay -->
@@ -355,14 +363,15 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
      through as colour, with saturate() keeping them from going muddy. It is
      the one backdrop-filter that is always on screen, so the blur stays
      moderate. */
-  background: rgba(245, 240, 232, .66);
-  -webkit-backdrop-filter: blur(14px) saturate(170%);
-  backdrop-filter: blur(14px) saturate(170%);
-  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .45);
-  transition: background-color .25s ease;
+  background: rgba(245, 242, 233, .9);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(14px) saturate(150%);
+  box-shadow: inset 0 -1px 0 transparent;
+  transition: background-color .25s ease, box-shadow .25s ease;
 }
 .site-header.is-scrolled::before {
-  background: rgba(245, 240, 232, .72);
+  background: rgba(245, 242, 233, .8);
+  box-shadow: inset 0 -1px 0 var(--color-border);
 }
 @media (prefers-reduced-transparency: reduce) {
   .site-header::before,
@@ -372,46 +381,16 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
     backdrop-filter: none;
   }
 }
-/* Bottom dissolve: a soft gradient the header's glass tone fades through, so
-   it blends into whatever's underneath (a hero image especially) instead of
-   leaving a visible seam. */
-.site-header-fade {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 100%;
-  height: 52px;
-  z-index: -1;
-  pointer-events: none;
-  background: linear-gradient(to bottom, rgba(245, 240, 232, .5), rgba(245, 240, 232, 0));
-}
-.site-header::after {
-  content: '';
-  position: absolute;
-  right: max(26px, calc((100vw - 1240px) / 2 + 26px));
-  bottom: -1px;
-  width: min(22vw, 230px);
-  height: 1px;
-  opacity: 0;
-  background: linear-gradient(90deg, transparent, var(--color-leaf), transparent);
-  transform: scaleX(.35);
-  transition: opacity .35s ease, transform .5s var(--ease-out);
-}
-.site-header.is-scrolled::after { opacity: .72; transform: scaleX(1); }
-
 .header-inner {
   max-width: 1240px;
   margin: 0 auto;
   padding: 0 26px;
-  height: 82px;
+  height: var(--header-h);
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 32px;
-  transition: height .25s ease;
 }
-.site-header.is-scrolled .header-inner { height: 66px; }
 /* Explicit grid-column, not just source order: .desktop-nav (the middle
    column) is display:none on mobile, and a display:none item is removed from
    the grid entirely — auto-placement then slides header-zone-end into the
@@ -419,13 +398,6 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
    right next to the logo instead of the far edge. */
 .header-zone-start { grid-column: 1; justify-self: start; min-width: 0; }
 .header-zone-end { grid-column: 3; justify-self: end; min-width: 0; }
-
-.logo-frame {
-  transform-origin: left center;
-  transition: transform .25s ease;
-}
-.site-header.is-scrolled .logo-frame { transform: scale(.82); }
-.header-zone-start > a:hover .logo-frame { transform: translateY(-1px) scale(1.025); }
 
 .desktop-nav {
   position: relative;
@@ -435,12 +407,7 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
   justify-self: center;
   width: max-content;
   margin-inline: auto;
-  padding: 3px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-pill);
-  transition: background-color .3s ease, border-color .3s ease;
 }
-.site-header.is-scrolled .desktop-nav { background: rgba(255,255,255,.34); border-color: rgba(47,82,51,.08); }
 .nav-pill {
   position: absolute;
   top: 0;
@@ -449,23 +416,12 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
   width: 0;
   opacity: 0;
   border-radius: var(--radius-pill);
-  overflow: hidden;
-  background: linear-gradient(110deg, rgba(93,138,90,.18), rgba(47,82,51,.08), rgba(93,138,90,.14));
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.48), 0 7px 17px -13px rgba(47,82,51,.58);
+  background: var(--color-sage);
   transform: translateX(0);
-  transition: transform .38s var(--ease-out), width .38s var(--ease-out), opacity .2s ease;
+  transition: transform .26s var(--ease-out-strong), width .26s var(--ease-out-strong), opacity .2s ease;
   pointer-events: none;
   z-index: 0;
 }
-.nav-pill::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(105deg, transparent 28%, rgba(255,255,255,.46) 50%, transparent 72%);
-  transform: translateX(-115%);
-}
-.desktop-nav:hover .nav-pill::after { animation: nav-pill-sheen .72s var(--ease-out); }
-@keyframes nav-pill-sheen { to { transform: translateX(115%); } }
 .nav-link {
   display: flex;
   align-items: center;
@@ -473,19 +429,18 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
   position: relative;
   z-index: 1;
   cursor: pointer;
-  min-height: 44px;
-  padding: 11px 21px;
+  min-height: 40px;
+  padding: 0 18px;
   font-family: var(--font-display);
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 700;
   letter-spacing: -.005em;
   text-decoration: none;
   border-radius: var(--radius-pill);
   color: var(--color-ink-soft);
-  transition: color .2s ease, transform .2s var(--ease-out);
+  transition: color .2s ease;
 }
 .nav-link:hover, .nav-link:focus-visible, .nav-link.is-active { color: var(--color-forest); }
-.nav-link:hover { transform: translateY(-1px); }
 
 .lang-toggle-group {
   box-shadow: var(--shadow-sm);
@@ -508,13 +463,33 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
   background: rgba(0, 0, 0, .06);
 }
 
+.header-fav {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color .16s ease, color .16s ease;
+}
+.header-fav:hover { background: rgba(49, 77, 58, .07); color: var(--color-forest); }
+.header-fav:focus-visible { border-radius: var(--radius-pill); }
+.header-fav-count { display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--color-forest); color: var(--color-white); font-size: 12px; }
+
 .lang-menu { position: relative; }
 .lang-trigger {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 7px 12px 7px 10px;
-  border: 1.5px solid var(--color-ink);
+  min-height: 44px;
+  padding: 0 14px 0 12px;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--color-ink);
@@ -525,7 +500,7 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
   cursor: pointer;
   transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .16s var(--ease-out);
 }
-.lang-trigger:hover { background: rgba(47, 82, 51, .06); border-color: var(--color-forest); color: var(--color-forest); }
+.lang-trigger:hover { background: rgba(49, 77, 58, .06); border-color: var(--color-forest); color: var(--color-forest); }
 .lang-trigger:active { transform: scale(.96); }
 .lang-trigger:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
 .lang-chevron { transition: transform .22s var(--ease-out); }
@@ -559,7 +534,7 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
   text-decoration: none;
   white-space: nowrap;
 }
-.lang-option:hover, .lang-option:focus-visible { background: rgba(47, 82, 51, .08); color: var(--color-forest); outline: none; }
+.lang-option:hover, .lang-option:focus-visible { background: rgba(49, 77, 58, .08); color: var(--color-forest); outline: none; }
 .lang-option.is-active { color: var(--color-forest); font-weight: 700; }
 
 .mobile-burger {
@@ -568,7 +543,7 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
   transition: background-color .16s ease, border-color .16s ease, transform .16s var(--ease-out);
 }
 .mobile-burger:hover {
-  background: rgba(47, 82, 51, .06);
+  background: rgba(49, 77, 58, .06);
   border-color: var(--color-leaf);
 }
 .mobile-burger:active { transform: scale(.94); }
@@ -585,6 +560,10 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
 .mobile-burger.is-open .burger-line:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }
 
 @media (max-width: 880px) {
+  .header-inner { padding: 0 16px; gap: 12px; }
+  .header-fav { width: 44px; padding: 0; justify-content: center; }
+  .header-fav-text { display: none; }
+  .header-fav-count { position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; font-size: 11px; }
   .lang-toggle-btn { padding: 11px 14px !important; }
 }
 
@@ -592,8 +571,7 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
   /* The hide-on-scroll slide is exempt on purpose — the site owner wants it to
      always run, reduced-motion or not. Everything else backs off. */
   .nav-pill { transition: opacity .15s linear; }
-  .header-inner, .logo-frame { transition: none; }
-  .site-header::after, .desktop-nav, .nav-link, .burger-line, .mobile-nav-link { transition: none !important; animation: none !important; }
+  .nav-link, .burger-line, .mobile-nav-link { transition: none !important; animation: none !important; }
 }
 
 /* Backdrop + drawer animate via opacity/transform (interruptible transitions,

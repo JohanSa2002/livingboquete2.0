@@ -490,7 +490,7 @@ onBeforeUnmount(() => {
   margin-bottom: 10px;
   text-wrap: balance;
 }
-.art-cta-text { font-size: 16px; line-height: 1.6; color: rgba(245, 240, 232, .86); }
+.art-cta-text { font-size: 16px; line-height: 1.6; color: rgba(245, 242, 233, .86); }
 .art-cta-btn {
   display: inline-flex;
   align-items: center;
@@ -559,7 +559,7 @@ onBeforeUnmount(() => {
   transition: color .2s ease;
 }
 @media (hover: hover) and (pointer: fine) {
-  .post-card:hover .post-card-media { box-shadow: 0 6px 8px -4px rgba(37,29,20,.25); }
+  .post-card:hover .post-card-media { box-shadow: 0 6px 8px -4px rgba(41, 40, 32,.25); }
   .post-card:hover .post-card-img { transform: scale(1.05); }
   .post-card:hover .post-card-title { color: var(--color-forest); }
 }
