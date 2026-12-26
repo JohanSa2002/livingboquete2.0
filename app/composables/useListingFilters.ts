@@ -30,13 +30,12 @@ export interface ListingFilterState {
   minParking: number
   verified: boolean
   titled: boolean
-  favorites: boolean
   amen: string[]
 }
 
 const emptyState = (): ListingFilterState => ({
   operation: 'all', types: [], zones: [], minPrice: 0, maxPrice: 0, minBeds: 0, maxBeds: 0,
-  minBaths: 0, minSqm: 0, minParking: 0, verified: false, titled: false, favorites: false, amen: [],
+  minBaths: 0, minSqm: 0, minParking: 0, verified: false, titled: false, amen: [],
 })
 
 const typeOf = (l: Listing): PropertyType => (l.kind === 'land' ? 'terreno' : l.type)
@@ -46,7 +45,7 @@ const operationOf = (l: Listing): Operation => (l.kind === 'rent' ? 'rent' : 'sa
 // Every search is a shareable link. `tipo` (alquiler | venta | terreno) is what
 // the links on the rest of the site and older shared searches use: it is read,
 // and written back as `operacion` + `propiedad`.
-const OWN_KEYS = ['tipo', 'operacion', 'propiedad', 'zona', 'precio_min', 'precio_max', 'recamaras', 'recamaras_max', 'banos', 'm2_min', 'estacionamientos', 'verificadas', 'titulo', 'favoritas', 'extras', 'orden', 'sel']
+const OWN_KEYS = ['tipo', 'operacion', 'propiedad', 'zona', 'precio_min', 'precio_max', 'recamaras', 'recamaras_max', 'banos', 'm2_min', 'estacionamientos', 'verificadas', 'titulo', 'extras', 'orden', 'sel']
 
 function parse(q: LocationQuery) {
   const str = (k: string) => (typeof q[k] === 'string' ? q[k] as string : '')
@@ -69,7 +68,6 @@ function parse(q: LocationQuery) {
   s.minParking = num('estacionamientos')
   s.verified = str('verificadas') === '1'
   s.titled = str('titulo') === '1'
-  s.favorites = str('favoritas') === '1'
   s.amen = list('extras')
   const sort: SortKey = SORTS.find(x => x === str('orden')) ?? 'relevancia'
   return { state: s, sort, sel: str('sel') || null }
@@ -85,7 +83,6 @@ function serialize(s: ListingFilterState, sort: SortKey, sel: string | null) {
   }
   if (s.verified) q.verificadas = '1'
   if (s.titled) q.titulo = '1'
-  if (s.favorites) q.favoritas = '1'
   if (s.amen.length) q.extras = s.amen.join(',')
   if (sort !== 'relevancia') q.orden = sort
   if (sel) q.sel = sel
@@ -100,7 +97,6 @@ export function useListingFilters(listings: Ref<Listing[]>) {
   const route = useRoute()
   const router = useRouter()
   const { lang } = useLocale()
-  const favorites = useFavorites()
 
   const initial = parse(route.query)
   const state = reactive<ListingFilterState>(initial.state)
@@ -125,7 +121,6 @@ export function useListingFilters(listings: Ref<Listing[]>) {
     if (s.verified && !l.verified) return false
     if (s.titled && (l.kind === 'rent' || l.title !== 'titulo')) return false
     if (s.amen.some(a => !l.amen.includes(a))) return false
-    if (s.favorites && !favorites.has(l.id)) return false
     const b = bbox.value
     return !b || (l.lat >= b.south && l.lat <= b.north && l.lng >= b.west && l.lng <= b.east)
   }
@@ -224,7 +219,6 @@ export function useListingFilters(listings: Ref<Listing[]>) {
     const en = lang.value === 'en'
     const chips: { key: string; label: string; clear: () => void }[] = []
     const add = (on: unknown, key: string, label: string, clear: () => void) => { if (on) chips.push({ key, label, clear }) }
-    add(state.favorites, 'fav', en ? 'Saved' : 'Favoritas', () => { state.favorites = false })
     add(state.operation !== 'all', 'op', state.operation === 'rent' ? (en ? 'Rent' : 'Alquiler') : (en ? 'Sale' : 'Venta'), () => setOperation('all'))
     for (const x of state.types) add(true, `type-${x}`, typeLabel(x), () => toggleType(x))
     for (const z of state.zones) add(true, `zone-${z}`, zoneLabel(z), () => toggleZone(z))

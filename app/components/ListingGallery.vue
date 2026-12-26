@@ -70,7 +70,6 @@ onBeforeUnmount(() => { if (open.value) $lenis?.start() })
       <div class="lg-over">
         <div class="lg-row">
           <slot name="top" />
-          <slot name="top-end" />
           <button v-if="count > 1" type="button" class="lg-all" @click="show(0)">
             <Icon name="camera" :size="17" aria-hidden="true" />
             {{ en ? `See all ${count} photos` : `Ver las ${count} fotos` }}

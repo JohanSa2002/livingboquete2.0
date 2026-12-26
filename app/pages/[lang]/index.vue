@@ -108,9 +108,6 @@ function openEvent(e: MouseEvent, ev: EventItem) {
               {{ lang === 'en' ? 'Stories, guides and tips for your trip.' : 'Historias, guías y consejos para tu viaje.' }}
             </h2>
           </div>
-          <NuxtLink :to="localePath('/blog')" class="link-underline">
-            {{ lang === 'en' ? 'See all' : 'Ver todos' }} →
-          </NuxtLink>
         </div>
         <div class="cols-3" style="display:grid;grid-template-columns:repeat(3,1fr);gap:26px">
           <NuxtLink
@@ -139,6 +136,12 @@ function openEvent(e: MouseEvent, ev: EventItem) {
             </div>
             <h3 class="post-card-title" style="font-family:var(--font-display);font-weight:700;font-size:21px;line-height:1.18;margin:0 0 9px;color:var(--color-ink)">{{ t(b.title) }}</h3>
             <p style="font-size:14.5px;line-height:1.55;color:var(--color-ink-soft);margin:0">{{ t(b.excerpt) }}</p>
+          </NuxtLink>
+        </div>
+        <div style="display:flex;justify-content:center;margin-top:44px">
+          <NuxtLink :to="localePath('/blog')" class="btn btn-primary">
+            {{ lang === 'en' ? 'See more blogs' : 'Ver más blogs' }}
+            <Icon name="arrow-right" :size="17" />
           </NuxtLink>
         </div>
       </div>

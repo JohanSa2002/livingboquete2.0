@@ -4,9 +4,9 @@ import { NAV } from '#shared/utils/constants'
 const route = useRoute()
 const { lang, localePath, altPath, t } = useLocale()
 const { $lenis } = useNuxtApp()
-const favorites = useFavorites()
-favorites.syncTabs()
-const favoritesLabel = computed(() => (lang.value === 'en' ? 'Saved' : 'Favoritos'))
+
+// The blog is reached from the home page's stories and the footer instead.
+const links = NAV.filter(item => item.key !== 'blog')
 
 // Language toggle: real links to the equivalent path in the other locale, not
 // a client-side content swap — the URL is the source of truth for which
@@ -190,7 +190,7 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
         </NuxtLink>
       </div>
 
-      <!-- Desktop nav (centered) -->
+      <!-- Desktop nav (right, next to the language) -->
       <nav
         ref="navEl"
         class="desktop-nav"
@@ -201,7 +201,7 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
       >
         <span class="nav-pill" aria-hidden="true" :style="pillStyle" />
         <NuxtLink
-          v-for="item in NAV"
+          v-for="item in links"
           :key="item.key"
           :to="localePath(item.href)"
           class="nav-link"
@@ -213,11 +213,6 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
       </nav>
 
       <div class="header-zone-end" style="display:flex;align-items:center;gap:8px">
-        <NuxtLink :to="`${localePath('/propiedades')}?favoritas=1`" class="header-fav" :aria-label="`${favoritesLabel}: ${favorites.ids.value.length}`">
-          <Icon name="heart" :size="20" />
-          <span class="header-fav-text">{{ favoritesLabel }}</span>
-          <span v-if="favorites.ids.value.length" class="header-fav-count num">{{ favorites.ids.value.length }}</span>
-        </NuxtLink>
         <div ref="langEl" class="lang-menu desktop-lang-toggle" @keydown.esc="closeLang(true)">
           <button
             ref="langBtn"
@@ -317,7 +312,7 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
       </div>
 
       <NuxtLink
-        v-for="(item, index) in NAV"
+        v-for="(item, index) in links"
         :key="item.key"
         :to="localePath(item.href)"
         class="mobile-nav-link"
@@ -387,9 +382,9 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
   padding: 0 26px;
   height: var(--header-h);
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: 1fr auto auto;
   align-items: center;
-  gap: 32px;
+  gap: 20px;
 }
 /* Explicit grid-column, not just source order: .desktop-nav (the middle
    column) is display:none on mobile, and a display:none item is removed from
@@ -404,9 +399,8 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
   display: flex;
   gap: 2px;
   align-items: center;
-  justify-self: center;
+  justify-self: end;
   width: max-content;
-  margin-inline: auto;
 }
 .nav-pill {
   position: absolute;
@@ -462,25 +456,6 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
   inset: 0;
   background: rgba(0, 0, 0, .06);
 }
-
-.header-fav {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 44px;
-  padding: 0 12px;
-  border-radius: var(--radius-pill);
-  color: var(--color-ink);
-  font-family: var(--font-display);
-  font-size: 14px;
-  font-weight: 700;
-  text-decoration: none;
-  transition: background-color .16s ease, color .16s ease;
-}
-.header-fav:hover { background: rgba(49, 77, 58, .07); color: var(--color-forest); }
-.header-fav:focus-visible { border-radius: var(--radius-pill); }
-.header-fav-count { display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--color-forest); color: var(--color-white); font-size: 12px; }
 
 .lang-menu { position: relative; }
 .lang-trigger {
@@ -561,9 +536,6 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
 
 @media (max-width: 880px) {
   .header-inner { padding: 0 16px; gap: 12px; }
-  .header-fav { width: 44px; padding: 0; justify-content: center; }
-  .header-fav-text { display: none; }
-  .header-fav-count { position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; font-size: 11px; }
   .lang-toggle-btn { padding: 11px 14px !important; }
 }
 

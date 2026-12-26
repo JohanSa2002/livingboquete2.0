@@ -27,10 +27,8 @@ const listings = computed<ListingSummary[]>(() => data.value ?? [])
 const filters = useListingFilters(listings)
 provide(LISTING_FILTERS, filters)
 const { state, sort, selectedId, bbox, results, reset, applied } = filters
-const { ready: favoritesReady } = useFavorites()
 
-// Saved listings are only known in the browser, so that search waits for it.
-const loading = computed(() => (!listings.value.length && !error.value && status.value !== 'success') || (state.favorites && !favoritesReady.value))
+const loading = computed(() => !listings.value.length && !error.value && status.value !== 'success')
 
 const hoveredId = ref<string | null>(null)
 const hover = (id: string, on: boolean) => {
@@ -268,10 +266,6 @@ const resultsLabel = computed(() => {
   if (en.value) return `${n} ${n === 1 ? 'property' : 'properties'}`
   return `${n} ${n === 1 ? 'propiedad' : 'propiedades'}`
 })
-const emptyTitle = computed(() => {
-  if (state.favorites && applied.value.length === 1) return en.value ? 'You have no saved properties yet.' : 'Todavía no has guardado propiedades.'
-  return en.value ? 'We found no properties with these filters.' : 'No encontramos propiedades con estos filtros.'
-})
 </script>
 
 <template>
@@ -338,11 +332,10 @@ const emptyTitle = computed(() => {
             />
           </TransitionGroup>
           <div v-else class="ex-state">
-            <span class="ex-state-icon"><Icon :name="state.favorites ? 'heart' : 'search'" :size="26" /></span>
-            <p class="ex-state-title">{{ emptyTitle }}</p>
-            <p v-if="state.favorites && applied.length === 1">{{ en ? 'Tap the heart on a property to keep it here.' : 'Toca el corazón de una propiedad para tenerla aquí.' }}</p>
-            <p v-else>{{ en ? 'Try removing one, or start over.' : 'Prueba a quitar alguno o empieza de nuevo.' }}</p>
-            <button type="button" class="ex-solid" @click="reset">{{ state.favorites && applied.length === 1 ? (en ? 'See all properties' : 'Ver todas las propiedades') : (en ? 'Clear filters' : 'Limpiar filtros') }}</button>
+            <span class="ex-state-icon"><Icon name="search" :size="26" /></span>
+            <p class="ex-state-title">{{ en ? 'We found no properties with these filters.' : 'No encontramos propiedades con estos filtros.' }}</p>
+            <p>{{ en ? 'Try removing one, or start over.' : 'Prueba a quitar alguno o empieza de nuevo.' }}</p>
+            <button type="button" class="ex-solid" @click="reset">{{ en ? 'Clear filters' : 'Limpiar filtros' }}</button>
           </div>
         </div>
 

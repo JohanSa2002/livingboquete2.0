@@ -107,7 +107,6 @@ watch(() => l.value.img, () => { loaded.value = failed.value = false })
       </div>
     </div>
 
-    <FavoriteButton :id="l.id" :name="t(l.name)" class="lcard-fav" />
     <button v-if="variant !== 'list'" type="button" class="lcard-close" :aria-label="en ? 'Close' : 'Cerrar'" @click="emit('close')">
       <Icon name="close" :size="18" />
     </button>
@@ -167,7 +166,6 @@ img.lcard-img { transition: transform .5s var(--ease-out); }
 .lcard-round:focus-visible, .lcard-close:focus-visible { border-radius: 50%; }
 .lcard-map { margin-right: -4px; }
 .lcard-map[aria-pressed='true'] { background: var(--color-forest); color: var(--color-white); }
-.lcard-fav { position: absolute; top: 10px; right: 10px; z-index: 1; }
 .lcard-cta {
   position: relative; z-index: 1; flex: 1; display: grid; place-items: center; min-height: 44px; padding: 0 14px; border-radius: 14px;
   background: var(--color-forest); color: var(--color-white); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap;
@@ -187,7 +185,6 @@ img.lcard-img { transition: transform .5s var(--ease-out); }
 .lcard--popup .lcard-price { font-size: 20px; }
 .lcard--popup .lcard-name { font-size: 15px; -webkit-line-clamp: 1; margin: 4px 0 2px; }
 .lcard--popup .lcard-facts { margin-top: 8px; gap: 4px 11px; font-size: 13px; }
-.lcard--popup .lcard-fav { right: 60px; }
 .lcard--popup .lcard-close { top: 10px; right: 10px; }
 
 /* --- Phone panel --- */
@@ -198,7 +195,6 @@ img.lcard-img { transition: transform .5s var(--ease-out); }
 .lcard--panel .lcard-price { font-size: 21px; }
 .lcard--panel .lcard-name { font-size: 15.5px; }
 .lcard--panel .lcard-facts { margin-top: 8px; gap: 3px 12px; font-size: 13.5px; }
-.lcard--panel .lcard-fav { top: 6px; right: auto; left: 6px; }
 .lcard--panel .lcard-close { top: -8px; right: -6px; background: var(--color-sand); }
 
 @media (hover: hover) and (pointer: fine) {
