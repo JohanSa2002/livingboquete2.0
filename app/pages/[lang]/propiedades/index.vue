@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ComponentPublicInstance } from 'vue'
 import type { ListingSummary } from '#shared/types/content'
-import type { Bbox, MapView } from '~/composables/useListingFilters'
+import type { MapView } from '~/composables/useListingFilters'
 import { mainMapData } from '#shared/map'
 import { MAP_TILE_ORIGIN } from '#shared/utils/listings'
 
@@ -26,7 +26,7 @@ const listings = computed<ListingSummary[]>(() => data.value ?? [])
 
 const filters = useListingFilters(listings)
 provide(LISTING_FILTERS, filters)
-const { state, sort, selectedId, bbox, results, reset, applied } = filters
+const { state, sort, selectedId, results, reset, applied } = filters
 
 const loading = computed(() => !listings.value.length && !error.value && status.value !== 'success')
 
@@ -43,32 +43,10 @@ watch(results, () => {
   if (selectedId.value && !loading.value && !selected.value) selectedId.value = null
 })
 
-// Re-fit the map whenever a filter changes, but not when the visitor searched
-// the visible area.
+// Re-fit the map whenever a filter changes.
 const fitKey = ref(0)
-watch(state, () => {
-  bbox.value = null
-  pendingBbox.value = null
-  fitKey.value++
-})
-watch(bbox, (b) => { if (!b) fitKey.value++ })
+watch(state, () => { fitKey.value++ })
 watch(() => listings.value.length, () => { fitKey.value++ })
-
-// "Search this area": offered after the visitor pans or zooms the map.
-const pendingBbox = ref<Bbox | null>(null)
-function searchArea() {
-  bbox.value = pendingBbox.value
-  pendingBbox.value = null
-}
-function backToResults() {
-  bbox.value = null
-  pendingBbox.value = null
-  fitKey.value++
-}
-const areaIsEmpty = computed(() => {
-  const b = pendingBbox.value
-  return !!b && !listings.value.some(l => l.lat >= b.south && l.lat <= b.north && l.lng >= b.west && l.lng <= b.east)
-})
 
 // --- Layout --------------------------------------------------------------------
 // Desktop: map and list side by side with a separator to resize them, or either
@@ -165,7 +143,14 @@ function selectFromList(id: string) {
   selectedId.value = selectedId.value === id ? null : id
 }
 
-function selectFromMap(id: string | null) {
+// The list shows which property a marker is, so it comes back if it was hidden.
+async function selectFromMap(id: string | null) {
+  if (id && !isMobile.value && mode.value === 'map') {
+    setMode('split')
+    await nextTick()
+    // Two frames: the map has measured its new width by then.
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+  }
   selectedId.value = id
   residentialId.value = null
   if (id && !isMobile.value) nextTick(() => cardEls.get(id)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
@@ -207,9 +192,9 @@ watch(openTour, (v) => { if (!v) pushedTour = false })
 
 // --- Coming back from a listing -------------------------------------------------
 // The filters live in the URL; the rest of what the visitor had in front of them
-// (list scroll, map position, searched area) is kept here and put back when they
+// (list scroll, map position) is kept here and put back when they
 // return through history.
-interface ExplorerView { path: string; scroll: number; bbox: Bbox | null; map: MapView | null }
+interface ExplorerView { path: string; scroll: number; map: MapView | null }
 const lastView = useState<ExplorerView | null>('explorer-view', () => null)
 const scrollEl = ref<HTMLElement | null>(null)
 const mapRef = ref<{ getView: () => MapView | null; centreNext: () => void } | null>(null)
@@ -218,7 +203,6 @@ const restored = import.meta.client && router.options.history.state.forward && l
   ? lastView.value
   : null
 if (restored) {
-  bbox.value = restored.bbox
   // On phones the page itself scrolls: after the site's own jump to the top.
   useNuxtApp().hooks.hookOnce('page:finish', () => {
     requestAnimationFrame(() => {
@@ -232,7 +216,6 @@ onBeforeRouteLeave(() => {
   lastView.value = {
     path: withoutSel(route.fullPath),
     scroll: (isMobile.value ? window.scrollY : scrollEl.value?.scrollTop) ?? 0,
-    bbox: bbox.value,
     map: mapRef.value?.getView() ?? null,
   }
 })
@@ -379,15 +362,10 @@ const resultsLabel = computed(() => {
             :expanded="mode === 'map'"
             @select="selectFromMap"
             @hover="id => hoveredId = id"
-            @moved="b => pendingBbox = b"
             @panorama="showTour"
             @residential="selectResidential"
             @expand="setMode(mode === 'map' ? 'split' : 'map')"
-          >
-            <template #popup>
-              <ListingCard v-if="selected" :key="selected.id" :listing="selected" variant="popup" @close="selectedId = null" />
-            </template>
-          </ListingMap>
+          />
         </ClientOnly>
 
         <div v-if="mapOpen" class="ex-map-bar"><ListingFilterBar compact @all="filtersOpen = true" /></div>
@@ -397,13 +375,6 @@ const resultsLabel = computed(() => {
             {{ en ? 'No properties to show here' : 'No hay propiedades que mostrar aquí' }}
             <button type="button" @click="reset">{{ en ? 'Clear filters' : 'Limpiar filtros' }}</button>
           </div>
-          <div v-else-if="areaIsEmpty" class="ex-notice" role="status">
-            {{ en ? 'No properties in this area' : 'No hay propiedades en esta zona' }}
-            <button type="button" @click="backToResults">{{ en ? 'Back to results' : 'Volver a los resultados' }}</button>
-          </div>
-          <button v-else-if="pendingBbox" type="button" class="ex-search-area" @click="searchArea">
-            <Icon name="search" :size="16" />{{ en ? 'Search this area' : 'Buscar en esta zona' }}
-          </button>
         </Transition>
 
         <div v-if="residential && !isMobile" class="ex-residential">
@@ -503,21 +474,17 @@ const resultsLabel = computed(() => {
 .ex-state-icon { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 10px; border-radius: 50%; background: var(--color-sage); color: var(--color-forest); }
 .ex-state-title { font-family: var(--font-display); font-weight: 700; font-size: 19px; line-height: 1.3; color: var(--color-ink); text-wrap: balance; }
 .ex-solid { min-height: 46px; margin-top: 14px; padding: 0 20px; border: 0; border-radius: 14px; background: var(--color-forest); color: var(--color-white); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; transition: transform .15s var(--ease-out); }
-.ex-solid:active, .ex-search-area:active { transform: scale(.97); }
+.ex-solid:active { transform: scale(.97); }
 .ex-solid:focus-visible { border-radius: 14px; }
 
 /* --- Over the map --- */
-/* On desktop the search button is at the bottom, clear of the selected card. */
-.ex-search-area, .ex-notice {
+.ex-notice {
   position: absolute; top: 14px; left: 0; right: 0; z-index: 500; width: max-content; max-width: calc(100% - 140px); margin: 0 auto;
   border-radius: 14px; font: inherit; font-size: 14px; font-weight: 600; box-shadow: 0 4px 14px -2px rgba(41, 40, 32, .28);
 }
-.ex-search-area { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 0; background: var(--color-forest); color: var(--color-white); cursor: pointer; }
-@media (min-width: 881px) { .ex-search-area { top: auto; bottom: 66px; } }
-.ex-search-area:focus-visible { border-radius: 14px; box-shadow: var(--shadow-focus); }
 .ex-notice { padding: 11px 18px 4px; background: var(--color-white); color: var(--color-ink); text-align: center; }
 .ex-notice button { display: block; min-height: 40px; margin: 0 auto; padding: 0 10px; border: 0; background: none; color: var(--color-forest); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.ex-residential { position: absolute; left: 14px; right: 14px; bottom: 66px; z-index: 500; max-width: 440px; }
+.ex-residential { position: absolute; left: 14px; right: 14px; bottom: 28px; z-index: 500; max-width: 440px; }
 .ex-rise-enter-active { transition: opacity .18s ease, transform .22s var(--ease-out); }
 .ex-rise-enter-from { opacity: 0; transform: translateY(-8px); }
 .ex-panel-up-enter-active { transition: transform .28s var(--ease-drawer); }
@@ -536,7 +503,7 @@ const resultsLabel = computed(() => {
   .ex-split:hover::before { background: var(--color-forest); }
   .ex-toggle:hover, .ex-sort select:hover { border-color: var(--color-leaf); }
   .ex-chip:hover { background: #cfd9c9; }
-  .ex-solid:hover, .ex-search-area:hover { background: var(--color-forest-dark); }
+  .ex-solid:hover { background: var(--color-forest-dark); }
 }
 
 /* --- Phones and small tablets: the list, or the map on the whole screen --- */
@@ -559,7 +526,7 @@ const resultsLabel = computed(() => {
   .ex-float { display: flex; justify-content: center; position: sticky; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 15; height: 0; margin-top: 40px; align-items: flex-end; pointer-events: none; }
   .ex-float .ex-switch { flex: none; pointer-events: auto; }
   .ex-map-bar { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; z-index: 550; padding: 6px; border-radius: 18px; background: rgba(245, 242, 233, .96); box-shadow: 0 4px 16px -4px rgba(41, 40, 32, .3); }
-  .ex-search-area, .ex-notice { top: 86px; }
+  .ex-notice { top: 86px; }
   .ex-switch--list { position: absolute; left: 50%; z-index: 560; translate: -50% 0; }
 }
 @media (prefers-reduced-motion: reduce) {

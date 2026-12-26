@@ -12,9 +12,6 @@ export type Operation = 'all' | 'rent' | 'sale'
 const TYPES = ['casa', 'apto', 'habitacion', 'terreno'] as const
 export type PropertyType = typeof TYPES[number]
 
-// A lat/lng box the visitor asked to search ("Buscar en esta zona").
-export interface Bbox { south: number; west: number; north: number; east: number }
-
 export interface MapView { lat: number; lng: number; zoom: number }
 
 export interface ListingFilterState {
@@ -102,7 +99,6 @@ export function useListingFilters(listings: Ref<Listing[]>) {
   const state = reactive<ListingFilterState>(initial.state)
   const sort = ref<SortKey>(initial.sort)
   const selectedId = ref<string | null>(initial.sel)
-  const bbox = ref<Bbox | null>(null)
 
   // --- Matching ---
   function matches(l: Listing, s: ListingFilterState) {
@@ -121,8 +117,7 @@ export function useListingFilters(listings: Ref<Listing[]>) {
     if (s.verified && !l.verified) return false
     if (s.titled && (l.kind === 'rent' || l.title !== 'titulo')) return false
     if (s.amen.some(a => !l.amen.includes(a))) return false
-    const b = bbox.value
-    return !b || (l.lat >= b.south && l.lat <= b.north && l.lng >= b.west && l.lng <= b.east)
+    return true
   }
 
   const results = computed(() => {
@@ -192,7 +187,6 @@ export function useListingFilters(listings: Ref<Listing[]>) {
   const toggleAmen = (a: string) => { state.amen = flip(state.amen, a) }
   function reset() {
     Object.assign(state, emptyState())
-    bbox.value = null
   }
 
   // --- Labels ---
@@ -230,7 +224,6 @@ export function useListingFilters(listings: Ref<Listing[]>) {
     add(state.verified, 'verified', en ? 'Verified' : 'Verificadas', () => { state.verified = false })
     add(state.titled, 'titled', en ? 'Titled' : 'Con título', () => { state.titled = false })
     for (const a of state.amen) add(true, `amen-${a}`, AMEN_LABELS[a]?.[lang.value] ?? a, () => toggleAmen(a))
-    add(bbox.value, 'area', en ? 'Map area' : 'Zona del mapa', () => { bbox.value = null })
     return chips
   })
 
@@ -262,7 +255,7 @@ export function useListingFilters(listings: Ref<Listing[]>) {
   })
 
   return {
-    state, sort, selectedId, bbox, results, countWith, typeOptions, amenOptions, priceMode, priceSteps, hasRooms,
+    state, sort, selectedId, results, countWith, typeOptions, amenOptions, priceMode, priceSteps, hasRooms,
     setOperation, toggleType, toggleZone, toggleAmen, reset, typeLabel, priceLabel, bedsLabel, applied, moreCount,
   }
 }

@@ -3,11 +3,10 @@ import type { ListingSummary as Listing } from '#shared/types/content'
 import type { IconName } from '~/components/Icon.vue'
 import { formatListingPrice, kindMeta, listingFacts, listingTypeLabel } from '#shared/utils/listings'
 
-// One listing in three shapes: photo on top (`list`), and the small card that a
-// selected listing gets over the map: beside its marker (`popup`) or in the
-// phone panel (`panel`). The whole card opens the listing's page. In the
+// One listing in two shapes: photo on top (`list`), and the small card that the
+// selected listing gets in the phone's map (`panel`). The whole card opens the listing's page. In the
 // explorer, `mappable` adds a button that shows it on the map.
-const props = withDefaults(defineProps<{ listing: Listing; active?: boolean; highlighted?: boolean; variant?: 'list' | 'popup' | 'panel'; mappable?: boolean }>(), { variant: 'list' })
+const props = withDefaults(defineProps<{ listing: Listing; active?: boolean; highlighted?: boolean; variant?: 'list' | 'panel'; mappable?: boolean }>(), { variant: 'list' })
 const emit = defineEmits<{ select: []; hover: [on: boolean]; close: [] }>()
 
 const { lang, localePath, t } = useLocale()
@@ -177,15 +176,6 @@ img.lcard-img { transition: transform .5s var(--ease-out); }
   position: absolute; z-index: 1; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
   background: rgba(255, 255, 255, .94); color: var(--color-ink); cursor: pointer; transition: transform .15s var(--ease-out);
 }
-
-/* --- Beside its marker --- */
-.lcard--popup { box-shadow: var(--shadow-lg); }
-.lcard--popup .lcard-media { aspect-ratio: auto; height: 142px; }
-.lcard--popup .lcard-body { padding: 13px 14px 14px; }
-.lcard--popup .lcard-price { font-size: 20px; }
-.lcard--popup .lcard-name { font-size: 15px; -webkit-line-clamp: 1; margin: 4px 0 2px; }
-.lcard--popup .lcard-facts { margin-top: 8px; gap: 4px 11px; font-size: 13px; }
-.lcard--popup .lcard-close { top: 10px; right: 10px; }
 
 /* --- Phone panel --- */
 .lcard--panel { flex-direction: row; box-shadow: none; }

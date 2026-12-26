@@ -2,19 +2,19 @@
 import { h, render } from 'vue'
 import type { ListingSummary as Listing } from '#shared/types/content'
 import type { MainMapData, MapLegendEntry } from '#shared/types/mainMap'
-import type { Bbox, MapView } from '~/composables/useListingFilters'
+import type { MapView } from '~/composables/useListingFilters'
 import type { BaseView } from '~/utils/addBaseLayer'
 import Icon from '~/components/Icon.vue'
 import type { PointGroup } from '~/utils/groupByDistance'
-import { BOQUETE_CENTER, LISTING_KINDS, formatListingPrice, kindMeta } from '#shared/utils/listings'
+import { BOQUETE_CENTER, formatListingPrice, kindMeta } from '#shared/utils/listings'
 
 // Explorer map: every listing is its price, floating above a dot on its place
 // and coloured by kind, over a nearly colourless street map (with a switch to
 // satellite; see addBaseLayer), plus icon pins for 360° views and developments.
 // Leaflet is loaded client-side only. Prices that would overlap at the current
 // zoom become one white marker ("desde $600" over how many there are) that opens
-// on click. Approximate-location listings also get a ~300 m area. The selected
-// listing's card goes in the `popup` slot, beside its marker.
+// on click. Approximate-location listings also get a ~300 m area. With a mouse
+// the map only moves while Ctrl (⌘) is held, so it never moves by accident.
 const props = defineProps<{
   listings: Listing[]
   selectedId: string | null
@@ -25,7 +25,7 @@ const props = defineProps<{
   // Bumped by the parent whenever filters change: re-fit the view to results.
   fitKey: number
   // Phones: the map fills the screen, with the filters over its top and the
-  // selected listing in a panel at the bottom instead of beside the marker.
+  // selected listing in a panel at the bottom.
   compact?: boolean
   // Pixels at the bottom covered by that panel.
   bottomInset?: number
@@ -34,26 +34,15 @@ const props = defineProps<{
   // Where to open instead of fitting the results (coming back from a listing).
   initialView?: MapView | null
 }>()
-const emit = defineEmits<{ select: [id: string | null]; moved: [bbox: Bbox]; panorama: [id: string]; residential: [id: string]; hover: [id: string | null]; expand: [] }>()
+const emit = defineEmits<{ select: [id: string | null]; panorama: [id: string]; residential: [id: string]; hover: [id: string | null]; expand: [] }>()
 
 const { lang, t } = useLocale()
 const mapEl = ref<HTMLElement | null>(null)
 const ready = ref(false)
 const view = ref<BaseView>('map')
-const legend = computed(() => [
-  { key: 'rent', label: lang.value === 'en' ? 'Rent' : 'Alquiler', color: LISTING_KINDS[0]!.color },
-  { key: 'sale', label: lang.value === 'en' ? 'Homes for sale' : 'Casas en venta', color: LISTING_KINDS[1]!.color },
-  { key: 'land', label: lang.value === 'en' ? 'Land' : 'Terrenos', color: LISTING_KINDS[2]!.color },
-  ...(props.extras.panoramicPoints.length ? [{ key: 'pano', ...props.extras.legend.panoramic, label: t(props.extras.legend.panoramic.label) }] : []),
-  ...(props.extras.residentials.length ? [{ key: 'res', ...props.extras.legend.residential, label: t(props.extras.legend.residential.label) }] : []),
-])
 
 let L: typeof import('leaflet') | null = null
 let map: import('leaflet').Map | null = null
-// Moves the map makes by itself must not offer "search this area". By time and
-// not by counting events: one animated fit can fire moveend more than once.
-let quietUntil = 0
-const quiet = () => { quietUntil = performance.now() + 800 }
 defineExpose({
   getView: (): MapView | null => {
     if (!map) return null
@@ -66,7 +55,6 @@ defineExpose({
 let centreNext = false
 let ro: ResizeObserver | null = null
 const layers = new Map<string, { marker: import('leaflet').Marker; circle?: import('leaflet').Circle; el: HTMLElement }>()
-const legendOpen = ref(false)
 const zoomBy = (d: number) => map?.setZoom(map.getZoom() + d)
 
 // The lot size that formatListingPrice adds to land is on the card.
@@ -349,7 +337,6 @@ function fitToResults() {
     return
   }
   fitPending = false
-  quiet()
   if (!props.listings.length) {
     map.setView(BOQUETE_CENTER, 13)
     return
@@ -360,24 +347,7 @@ function fitToResults() {
 }
 
 // --- Selected listing --------------------------------------------------------
-const POPUP = { width: 268, height: 386 }
-const popupEl = shallowRef<HTMLElement | null>(null)
-let popup: import('leaflet').Popup | null = null
-function syncPopup() {
-  popup?.remove()
-  popup = null
-  popupEl.value = null
-  const marker = props.selectedId ? layers.get(props.selectedId)?.marker : null
-  if (!L || !map || !marker || props.compact) return
-  const el = document.createElement('div')
-  popup = L.popup({ className: 'lpop', closeButton: false, autoClose: false, closeOnClick: false, closeOnEscapeKey: false, autoPan: false, minWidth: POPUP.width, maxWidth: POPUP.width, offset: [0, -44] })
-    .setLatLng(marker.getLatLng())
-    .setContent(el)
-    .openOn(map)
-  popupEl.value = el
-}
-
-// Moves the map just enough to see the marker and its card, or to centre them.
+// Moves the map just enough to see the marker, or to centre it.
 let revealPending = false
 function revealSelected() {
   const marker = props.selectedId ? layers.get(props.selectedId)?.marker : null
@@ -390,23 +360,64 @@ function revealSelected() {
   const p = map.latLngToContainerPoint(marker.getLatLng())
   const room = props.compact
     ? { left: 60, right: 84, top: 180, bottom: 40 + (props.bottomInset ?? 0) }
-    : { left: POPUP.width / 2 + 14, right: POPUP.width / 2 + (size.x > 400 ? 66 : 14), top: POPUP.height + 14, bottom: 24 }
+    : { left: 70, right: 100, top: 70, bottom: 76 }
   const within = (v: number, from: number, to: number) => (centre || from > to ? (from + to) / 2 : Math.min(to, Math.max(from, v)))
-  const to = { x: within(p.x, room.left, size.x - room.right), y: from(p.y) }
-  function from(v: number) {
-    // A map too short for the card keeps its top, with the price, in view.
-    return room.top > size.y - room.bottom ? Math.min(room.top, size.y - 12) : within(v, room.top, size.y - room.bottom)
-  }
+  const to = { x: within(p.x, room.left, size.x - room.right), y: within(p.y, room.top, size.y - room.bottom) }
   if (Math.hypot(p.x - to.x, p.y - to.y) < 2) return
-  quiet()
   map.panBy([p.x - to.x, p.y - to.y], { duration: 0.28 })
 }
+
+// --- Moving the map -----------------------------------------------------------
+// With a mouse, dragging, the wheel and double clicks only reach Leaflet while
+// Ctrl or ⌘ is held; otherwise a hint says so and the wheel scrolls the page.
+// Fingers, a trackpad pinch (which arrives as Ctrl + wheel), the buttons and
+// the keyboard work as usual.
+const isMac = import.meta.client && /Mac/.test(navigator.platform)
+const keyHeld = ref(false)
+const hint = ref(false)
+let hintTimer: ReturnType<typeof setTimeout> | undefined
+let mouse = false
+let pressedAt: { x: number; y: number } | null = null
+let dragged = false
+const allowed = (e: MouseEvent) => !mouse || e.ctrlKey || e.metaKey
+
+function showHint() {
+  hint.value = true
+  clearTimeout(hintTimer)
+  hintTimer = setTimeout(() => { hint.value = false }, 1600)
+}
+function onPointerDown(e: PointerEvent) {
+  mouse = e.pointerType === 'mouse'
+  dragged = false
+  pressedAt = !allowed(e) && mapEl.value?.contains(e.target as Node) ? { x: e.clientX, y: e.clientY } : null
+}
+function onPointerMove(e: PointerEvent) {
+  if (!pressedAt || !e.buttons || dragged || Math.hypot(e.clientX - pressedAt.x, e.clientY - pressedAt.y) < 6) return
+  dragged = true
+  showHint()
+}
+function guard(e: MouseEvent) {
+  if (!mapEl.value?.contains(e.target as Node) || allowed(e)) return
+  e.stopPropagation()
+  if (e.type === 'dblclick') showHint()
+}
+function onWheel(e: WheelEvent) {
+  if (!mapEl.value?.contains(e.target as Node)) return
+  // Switched rather than stopped: the page's own smooth scroll needs the event.
+  if (e.ctrlKey || e.metaKey) return map?.scrollWheelZoom.enable()
+  map?.scrollWheelZoom.disable()
+  showHint()
+}
+const onKeys = (e: KeyboardEvent) => {
+  keyHeld.value = e.ctrlKey || e.metaKey
+  if (keyHeld.value) hint.value = false
+}
+const releaseKey = () => { keyHeld.value = false }
 
 watch(() => props.listings, syncMarkers)
 watch(() => props.hoveredId, applyStates)
 watch(() => [props.selectedId, props.compact], () => {
   syncGroups()
-  syncPopup()
   revealSelected()
 })
 // The panel says how tall it is once it is on screen.
@@ -417,6 +428,9 @@ watch(view, setBase)
 
 onMounted(async () => {
   if (!mapEl.value) return
+  window.addEventListener('keydown', onKeys)
+  window.addEventListener('keyup', onKeys)
+  window.addEventListener('blur', releaseKey)
   try {
     L = await loadLeaflet()
     map = L.map(mapEl.value, { zoomControl: false, scrollWheelZoom: true, attributionControl: true })
@@ -424,36 +438,23 @@ onMounted(async () => {
     void setBase()
 
     map.on('click', () => {
-      legendOpen.value = false
+      // The end of a drag that was not allowed is not a click on the map.
+      if (dragged) return
       emit('select', null)
     })
-    map.on('zoomend', () => {
-      syncGroups()
-      // Listings at one spot fan out at the closest zoom: follow the marker.
-      const marker = props.selectedId ? layers.get(props.selectedId)?.marker : null
-      if (marker) popup?.setLatLng(marker.getLatLng())
-    })
-    map.on('moveend', () => {
-      if (performance.now() < quietUntil) return
-      const b = map!.getBounds()
-      emit('moved', { south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() })
-    })
+    map.on('zoomend', syncGroups)
 
     syncMarkers()
     addExtras()
     if (!props.initialView) {
       fitToResults()
     }
-    if (props.selectedId) {
-      syncPopup()
-      if (!props.initialView) revealSelected()
-    }
+    if (props.selectedId && !props.initialView) revealSelected()
 
     // The map's column is resizable, and it can be hidden: keep Leaflet's cached
     // size in step with it.
     ro = new ResizeObserver(() => {
       if (!mapEl.value?.offsetWidth) return
-      quiet()
       map?.invalidateSize({ animate: false })
       if (fitPending) fitToResults()
       if (revealPending) revealSelected()
@@ -468,7 +469,10 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   ro?.disconnect()
-  popupEl.value = null
+  clearTimeout(hintTimer)
+  window.removeEventListener('keydown', onKeys)
+  window.removeEventListener('keyup', onKeys)
+  window.removeEventListener('blur', releaseKey)
   map?.remove()
   map = null
   layers.clear()
@@ -478,9 +482,19 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="lmap-wrap" :class="{ 'is-compact': compact }">
-    <div ref="mapEl" class="lmap" :style="{ '--lmap-inset': `${bottomInset ?? 0}px` }" data-lenis-prevent :aria-label="lang === 'en' ? 'Map of listings' : 'Mapa de propiedades'" role="region" />
-    <Teleport v-if="popupEl" :to="popupEl"><slot name="popup" /></Teleport>
+  <div
+    class="lmap-wrap"
+    :class="{ 'is-compact': compact, 'is-movable': keyHeld }"
+    @pointerdown.capture="onPointerDown"
+    @pointermove.capture="onPointerMove"
+    @mousedown.capture="guard"
+    @dblclick.capture="guard"
+    @wheel.capture="onWheel"
+  >
+    <div ref="mapEl" class="lmap" :style="{ '--lmap-inset': `${bottomInset ?? 0}px` }" :aria-label="lang === 'en' ? 'Map of listings' : 'Mapa de propiedades'" role="region" />
+    <p class="lmap-hint" :class="{ 'is-on': hint }" aria-hidden="true">
+      {{ lang === 'en' ? 'Hold' : 'Mantén pulsada' }} <kbd>{{ isMac ? '⌘' : 'Ctrl' }}</kbd> {{ lang === 'en' ? 'to move or zoom the map' : 'para mover o acercar el mapa' }}
+    </p>
 
     <div v-if="ready" class="lmap-tools">
       <button v-if="!compact" type="button" class="lmap-tool" :aria-label="expanded ? (lang === 'en' ? 'Shrink map' : 'Contraer mapa') : (lang === 'en' ? 'Expand map' : 'Expandir mapa')" :title="expanded ? (lang === 'en' ? 'Shrink map' : 'Contraer mapa') : (lang === 'en' ? 'Expand map' : 'Expandir mapa')" @click="emit('expand')">
@@ -494,19 +508,6 @@ onBeforeUnmount(() => {
       <button type="button" class="lmap-tool" :aria-pressed="view === 'satellite'" :aria-label="lang === 'en' ? 'Satellite view' : 'Vista satélite'" :title="lang === 'en' ? 'Satellite view' : 'Vista satélite'" @click="view = view === 'map' ? 'satellite' : 'map'"><Icon name="layers" :size="19" /></button>
     </div>
 
-    <div v-if="ready" class="lmap-key">
-      <ul v-if="legendOpen" id="lmap-legend" :aria-label="lang === 'en' ? 'Map legend' : 'Leyenda del mapa'">
-        <li v-for="item in legend" :key="item.key">
-          <span v-if="'icon' in item" class="lpin-icon" :class="`is-${item.key}`" :style="`--kc:${item.color}`"><Icon :name="item.icon" :size="12" /></span>
-          <span v-else class="lmap-swatch" :style="`background:${item.color}`" />
-          {{ item.label }}
-        </li>
-      </ul>
-      <button type="button" :aria-expanded="legendOpen" aria-controls="lmap-legend" @click="legendOpen = !legendOpen">
-        <span class="lmap-dots" aria-hidden="true"><i v-for="k in legend.slice(0, 3)" :key="k.key" :style="`background:${k.color}`" /></span>
-        {{ lang === 'en' ? 'Legend' : 'Leyenda' }}
-      </button>
-    </div>
     <div v-if="!ready" class="lmap-loading skeleton" aria-hidden="true" />
   </div>
 </template>
@@ -525,13 +526,6 @@ onBeforeUnmount(() => {
    panel instead of under it. */
 .lmap .leaflet-bottom { bottom: var(--lmap-inset, 0px); }
 .lmap .leaflet-control-attribution { font-size: 10px; background: rgba(245, 242, 233,.85); }
-.lpop { margin: 0; font-family: var(--font-body); }
-.lpop .leaflet-popup-content-wrapper { padding: 0; border-radius: 18px; background: none; box-shadow: none; }
-.lpop .leaflet-popup-content { margin: 0; font: inherit; line-height: inherit; }
-.lpop .leaflet-popup-content p { margin: 0; }
-.lpop .leaflet-popup-tip-container { display: none; }
-.lpop .leaflet-popup-content a { color: inherit; }
-.lpop .leaflet-popup-content .lcard-cta { color: #fff; }
 
 .lpin-wrap { background: transparent; border: none; }
 .lpin {
@@ -668,6 +662,17 @@ onBeforeUnmount(() => {
 .lpin-wrap:focus-visible .lpin-icon, .lpin-wrap:focus-visible .lpin-pill { box-shadow: 0 0 0 4px var(--color-ink), 0 0 0 6px #fff; }
 .lpin-wrap:focus-visible .lpin-label { opacity: 1; transform: translate(-50%, 0); }
 
+/* --- Moving the map with a mouse --- */
+.lmap-wrap:not(.is-movable) .leaflet-grab { cursor: default; }
+.lmap-hint {
+  position: absolute; left: 50%; top: 50%; z-index: 460; width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 11px 16px;
+  border-radius: 14px; background: var(--color-ink); color: var(--color-white); font-size: 14px; font-weight: 600; line-height: 1.4; text-align: center;
+  box-shadow: 0 6px 18px -4px rgba(41, 40, 32, .45); pointer-events: none; opacity: 0; transform: translate(-50%, 6px);
+  transition: opacity .2s ease, transform .2s var(--ease-out);
+}
+.lmap-hint.is-on { opacity: 1; transform: translate(-50%, 0); }
+.lmap-hint kbd { padding: 2px 7px; border-radius: 6px; background: rgba(255, 255, 255, .18); font: inherit; }
+
 /* --- Controls --- */
 .lmap-tools { position: absolute; top: 14px; right: 14px; z-index: 450; display: grid; gap: 8px; }
 .is-compact .lmap-tools { top: 84px; }
@@ -680,20 +685,10 @@ onBeforeUnmount(() => {
 .lmap-pair .lmap-tool { box-shadow: none; }
 .lmap-pair .lmap-tool + .lmap-tool { border-top: 1px solid var(--color-border-soft); border-radius: 0 0 14px 14px; }
 .lmap-tool[aria-pressed='true'] { background: var(--color-forest); color: var(--color-white); }
-.lmap-tool:focus-visible, .lmap-key button:focus-visible { border-radius: 14px; box-shadow: var(--shadow-focus); }
-.lmap-key { position: absolute; left: 14px; bottom: calc(14px + var(--lmap-inset, 0px)); z-index: 450; display: grid; justify-items: start; gap: 8px; font-size: 13px; font-weight: 600; color: var(--color-ink); }
-.lmap-key ul { display: grid; gap: 9px; margin: 0; padding: 13px 16px 13px 13px; border-radius: 14px; background: var(--color-white); box-shadow: 0 3px 12px -2px rgba(41, 40, 32, .22); list-style: none; }
-.lmap-key li { display: flex; align-items: center; gap: 9px; }
-.lmap-key .lpin-icon { width: 22px; height: 22px; border-width: 0; box-shadow: none; }
-.lmap-key .lpin-icon.is-res { border-radius: 7px; }
-.lmap-swatch { width: 22px; height: 14px; border-radius: 5px; }
-.lmap-key button { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 13px; border: 0; border-radius: 14px; background: var(--color-white); color: inherit; box-shadow: 0 3px 12px -2px rgba(41, 40, 32, .22); font: inherit; cursor: pointer; }
-.lmap-dots { display: flex; gap: 3px; }
-.lmap-dots i { width: 8px; height: 8px; border-radius: 50%; }
-@media (pointer: coarse) { .lmap-key button { min-height: 44px; } }
-@media (hover: hover) and (pointer: fine) { .lmap-tool:not([aria-pressed='true']):hover, .lmap-key button:hover { color: var(--color-forest); background: var(--color-cream); } }
+.lmap-tool:focus-visible { border-radius: 14px; box-shadow: var(--shadow-focus); }
+@media (hover: hover) and (pointer: fine) { .lmap-tool:not([aria-pressed='true']):hover { color: var(--color-forest); background: var(--color-cream); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .lpin-label, .lpin-pill, .lpin-icon { transition: none; }
+  .lpin-label, .lpin-pill, .lpin-icon, .lmap-hint { transition: none; }
 }
 </style>

@@ -2,7 +2,8 @@
 // A filter button with its panel. Closes on Escape, on a click outside and when
 // focus moves on (the panel is focusable, so pressing a label or a gap inside it
 // doesn't count as leaving); it is nudged so it never leaves the screen.
-defineProps<{ label: string; value?: string; count?: number; wide?: boolean }>()
+// `show-value` puts the chosen value on the button in place of the label.
+defineProps<{ label: string; value?: string; showValue?: boolean; count?: number; wide?: boolean; narrow?: boolean }>()
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
 const trigger = ref<HTMLButtonElement | null>(null)
@@ -36,12 +37,13 @@ const onFocusOut = (e: FocusEvent) => { if (e.relatedTarget && !root.value?.cont
   <div ref="root" class="fp" @keydown.esc.stop="close(true)" @focusout="onFocusOut">
     <button ref="trigger" type="button" class="fp-btn" :class="{ 'is-set': value || count, 'is-open': open }" :aria-expanded="open" :aria-controls="id" @click="toggle">
       <slot name="icon" />
-      <span class="fp-label">{{ label }}<span v-if="value" class="sr-only">: {{ value }}</span></span>
+      <span v-if="value && showValue" class="fp-label"><span class="sr-only">{{ label }}: </span>{{ value }}</span>
+      <span v-else class="fp-label">{{ label }}<span v-if="value" class="sr-only">: {{ value }}</span></span>
       <span v-if="count" class="fp-count num">{{ count }}</span>
       <Icon name="chevron-down" :size="15" class="fp-chevron" />
     </button>
     <Transition name="fp">
-      <div v-if="open" :id="id" ref="panel" tabindex="-1" class="fp-panel" :class="{ 'is-wide': wide }" role="group" :aria-label="label" :style="place" data-lenis-prevent>
+      <div v-if="open" :id="id" ref="panel" tabindex="-1" class="fp-panel" :class="{ 'is-wide': wide, 'is-narrow': narrow }" role="group" :aria-label="label" :style="place" data-lenis-prevent>
         <slot :close="() => close(true)" />
       </div>
     </Transition>
@@ -51,7 +53,7 @@ const onFocusOut = (e: FocusEvent) => { if (e.relatedTarget && !root.value?.cont
 <style scoped>
 .fp { position: relative; min-width: 0; }
 .fp-btn {
-  display: inline-flex; align-items: center; gap: 7px; max-width: 210px; min-height: 44px; padding: 0 13px 0 15px;
+  display: inline-flex; align-items: center; gap: 7px; max-width: min(210px, 100%); min-height: 44px; padding: 0 13px 0 15px;
   border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-white); color: var(--color-ink);
   font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; touch-action: manipulation;
   transition: border-color .15s ease, background-color .15s ease, transform .15s var(--ease-out);
@@ -72,6 +74,7 @@ const onFocusOut = (e: FocusEvent) => { if (e.relatedTarget && !root.value?.cont
 }
 .fp-panel:focus-visible { border-radius: 18px; box-shadow: var(--shadow-lg), 0 0 0 1px var(--color-border); }
 .fp-panel.is-wide { width: 400px; }
+.fp-panel.is-narrow { width: 230px; padding: 8px; }
 .fp-enter-active { transition: opacity .16s ease, transform .2s var(--ease-out-strong); }
 .fp-leave-active { transition: opacity .1s ease; }
 .fp-enter-from { opacity: 0; transform: translateY(-6px) scale(.98); }
