@@ -13,6 +13,12 @@ const PER_VISITOR = { headers: { 'cache-control': 'private, no-store' } }
 // hold them for a week, then keep using them while they check for a new one.
 const STATIC_MEDIA = { headers: { 'cache-control': 'public, max-age=604800, stale-while-revalidate=2592000' } }
 
+// Browsers keep the built files for good, trusting that new content means a new
+// name. The build breaks that promise: when only a stylesheet changes, the
+// script that loads it keeps its name, so returning visitors got the old
+// styles. A folder per deploy gives every file a new address.
+const DEPLOY_ID = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 8)
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-01-01',
   devtools: { enabled: true },
@@ -121,6 +127,7 @@ export default defineNuxtConfig({
   },
 
   app: {
+    buildAssetsDir: DEPLOY_ID ? `/_nuxt/${DEPLOY_ID}/` : '/_nuxt/',
     head: {
       charset: 'utf-8',
       viewport: 'width=device-width, initial-scale=1',
