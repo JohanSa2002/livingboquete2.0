@@ -87,7 +87,8 @@ export default defineNuxtConfig({
     public: {
       siteUrl: process.env.SITE_URL || 'https://www.mikahomes.com',
       // Optional: switches the Leaflet base map to Google Map Tiles (see app/utils/addBaseLayer.ts).
-      googleMapsKey: process.env.NUXT_PUBLIC_GOOGLE_MAPS_KEY || '',
+      // GOOGLE_MAPS_KEY is the name it has on Vercel.
+      googleMapsKey: process.env.NUXT_PUBLIC_GOOGLE_MAPS_KEY || process.env.GOOGLE_MAPS_KEY || '',
     },
   },
 
