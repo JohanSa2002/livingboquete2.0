@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { lang } = useLocale()
+const { lang, localePath } = useLocale()
 
 // Hero widths/quality must match scripts/generate-hero-images.mjs, which
 // pre-renders these into /public/hero at build time — see that file for why.
@@ -19,7 +19,7 @@ useHead({
 </script>
 
 <template>
-  <section style="position:relative;min-height:92dvh;display:flex;align-items:flex-end;overflow:hidden">
+  <section class="home-hero">
     <img
       src="/hero/hero-1920.webp"
       :srcset="heroSrcset"
@@ -33,10 +33,11 @@ useHead({
     >
     <!-- Lighter wash than before: the glass pane now carries text contrast,
          so the photo can stay brighter around it. -->
-    <div style="position:absolute;inset:0;z-index:3;background:linear-gradient(180deg,rgba(20,28,18,.32) 0%,rgba(34,61,38,.04) 34%,rgba(18,22,15,.38) 78%,rgba(15,17,12,.62) 100%)" />
+    <div class="hero-wash" />
 
     <div class="pad-sec hero-shell">
-      <div class="hero-pane glass-dark">
+      <div class="hero-pane">
+        <div class="hero-kicker"><span /> {{ lang === 'en' ? 'MIKA Homes · Boquete, Panama' : 'MIKA Homes · Boquete, Panamá' }}</div>
         <h1 class="hero-title">
           {{ lang === 'en' ? 'Find your next home among the mountains.' : 'Encuentra tu próximo hogar entre montañas.' }}
         </h1>
@@ -45,29 +46,50 @@ useHead({
             ? 'Monthly rentals in Boquete for digital nomads, professionals and families looking for nature, cool weather and a quieter pace of life.'
             : 'Alquileres mensuales en Boquete para nómadas digitales, profesionales y familias que buscan naturaleza, clima fresco y una vida más tranquila.' }}
         </p>
+        <div class="hero-actions">
+          <NuxtLink :to="localePath('/propiedades')" class="btn hero-primary">
+            {{ lang === 'en' ? 'Explore properties' : 'Explorar propiedades' }}
+            <Icon name="arrow-right" :size="18" />
+          </NuxtLink>
+          <a href="#zonas" class="hero-secondary">{{ lang === 'en' ? 'Discover the areas' : 'Descubrir las zonas' }}</a>
+        </div>
       </div>
     </div>
   </section>
 </template>
 
 <style scoped>
+.home-hero {
+  position: relative;
+  min-height: min(740px, 78dvh);
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  background: var(--color-forest-dark);
+}
+.hero-wash {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: linear-gradient(90deg, rgba(18, 28, 19, .8), rgba(20, 30, 20, .47) 46%, rgba(20, 30, 20, .08) 100%),
+    linear-gradient(0deg, rgba(15, 22, 15, .32), transparent 50%);
+}
 .hero-shell {
   position: relative;
   z-index: 4;
   width: 100%;
   max-width: 1240px;
   margin: 0 auto;
-  padding: 0 26px 64px;
+  padding: 80px 26px;
 }
 .hero-pane {
-  max-width: 820px;
-  margin: 0 auto;
-  padding: clamp(26px, 4vw, 48px) clamp(22px, 4.5vw, 56px);
-  border-radius: var(--radius-lg);
-  text-align: center;
+  max-width: 690px;
+  text-align: left;
   /* The pane fades up with the page instead of popping in with the image. */
   animation: hero-pane-in .6s var(--ease-out-strong) both;
 }
+.hero-kicker { display: flex; align-items: center; gap: 10px; color: var(--color-gold-pale); font-size: 12px; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; margin-bottom: 22px; }
+.hero-kicker span { width: 30px; height: 2px; background: var(--color-gold-light); }
 .hero-title {
   font-family: var(--font-display);
   font-weight: 800;
@@ -83,16 +105,23 @@ useHead({
   font-size: clamp(16px, 1.6vw, 19px);
   line-height: 1.55;
   max-width: 560px;
-  margin: 0 auto;
+  margin: 0;
   color: rgba(245, 242, 233, .88);
   text-wrap: pretty;
 }
+.hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; margin-top: 28px; }
+.hero-primary { background: var(--color-sand); color: var(--color-forest-dark); }
+.hero-primary:hover { background: var(--color-white); }
+.hero-secondary { color: var(--color-cream); font-weight: 700; text-underline-offset: 5px; text-decoration-color: var(--color-gold-light); }
 @keyframes hero-pane-in {
   from { opacity: 0; transform: translateY(12px) scale(.98); }
   to { opacity: 1; transform: none; }
 }
 @media (max-width: 560px) {
-  .hero-shell { padding: 0 16px 28px; }
+  .home-hero { min-height: 540px; }
+  .hero-wash { background: linear-gradient(90deg, rgba(18, 28, 19, .76), rgba(20, 30, 20, .38)); }
+  .hero-shell { padding: 64px 20px !important; }
+  .hero-actions { align-items: flex-start; flex-direction: column; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hero-pane { animation: hero-pane-fade .3s ease both; }

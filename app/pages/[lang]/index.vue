@@ -3,13 +3,17 @@ import type { EventItem, Place } from '#shared/types/content'
 
 const { lang, localePath, t } = useLocale()
 
-const [{ data: places }, { data: events }, { data: posts }] = await Promise.all([
+const [{ data: places }, { data: events }, { data: posts }, { data: listings }] = await Promise.all([
   useContentList('places'),
   useContentList('events'),
   useContentList('posts'),
+  useContentList('listings'),
 ])
 
 const homePosts = computed(() => (posts.value ?? []).slice(0, 3))
+const homeListings = computed(() => [...(listings.value ?? [])]
+  .sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)) || Number(b.verified) - Number(a.verified))
+  .slice(0, 3))
 
 usePageSeo({ title: 'MIKA Homes', titleEn: 'MIKA Homes' })
 
@@ -26,6 +30,24 @@ function openEvent(e: MouseEvent, ev: EventItem) {
 <template>
   <div>
     <HomeHero />
+
+    <section v-if="homeListings.length" class="home-listings pad-sec" aria-labelledby="home-listings-title">
+      <div class="home-listings-inner">
+        <div class="home-listings-head">
+          <div>
+            <div class="eyebrow">{{ lang === 'en' ? 'The property collection' : 'Colección de propiedades' }}</div>
+            <h2 id="home-listings-title">{{ lang === 'en' ? 'Homes and land in Boquete' : 'Hogares y terrenos en Boquete' }}</h2>
+          </div>
+          <NuxtLink :to="localePath('/propiedades')" class="btn btn-secondary">
+            {{ lang === 'en' ? 'Explore properties' : 'Explorar propiedades' }}
+            <Icon name="arrow-right" :size="17" />
+          </NuxtLink>
+        </div>
+        <div class="home-listings-grid">
+          <ListingCard v-for="listing in homeListings" :key="listing.id" :listing="listing" />
+        </div>
+      </div>
+    </section>
     <HomeGuarantees />
 
     <!-- TOP ATTRACTIONS -->
@@ -109,7 +131,7 @@ function openEvent(e: MouseEvent, ev: EventItem) {
             </h2>
           </div>
         </div>
-        <div class="cols-3" style="display:grid;grid-template-columns:repeat(3,1fr);gap:26px">
+        <div class="home-posts">
           <NuxtLink
             v-for="b in homePosts"
             :key="b.id"
@@ -163,6 +185,24 @@ function openEvent(e: MouseEvent, ev: EventItem) {
 </template>
 
 <style scoped>
+.home-posts { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 26px; align-items: start; }
+.home-posts .post-card:first-child .post-card-media { aspect-ratio: 1.65 !important; }
+.home-posts .post-card:first-child .post-card-title { font-size: clamp(23px, 2.3vw, 30px) !important; }
+.home-listings { padding-top: clamp(48px, 6vw, 88px); padding-bottom: 16px; }
+.home-listings-inner { max-width: 1240px; margin: 0 auto; }
+.home-listings-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; margin-bottom: 30px; }
+.home-listings-head h2 { font-family: var(--font-display); font-size: clamp(30px, 3.6vw, 46px); line-height: 1.08; letter-spacing: -.035em; margin: 10px 0 0; }
+.home-listings-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+@media (max-width: 880px) {
+  .home-listings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .home-posts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+  .home-posts .post-card:first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  .home-listings-grid { grid-template-columns: 1fr; }
+  .home-listings-head { align-items: flex-start; }
+  .home-posts { grid-template-columns: 1fr; }
+}
 .event-card { cursor: pointer; transition: transform .3s var(--ease-out-strong), box-shadow .3s var(--ease-out-strong); }
 .event-card:active { transform: scale(.985); transition-duration: .12s; }
 .event-card:focus-visible { outline: 3px solid var(--color-terracotta); outline-offset: 3px; }

@@ -11,7 +11,7 @@ const fmt = (n: number) => `$${n.toLocaleString('en-US')}`
 </script>
 
 <template>
-  <section class="zones pad-sec" aria-labelledby="zones-title">
+  <section id="zonas" class="zones pad-sec" aria-labelledby="zones-title">
     <div class="zones-inner">
       <div class="zones-head">
         <div>
