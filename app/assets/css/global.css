@@ -101,6 +101,12 @@
    from the real viewport scroll and breaks it entirely. */
 html { scroll-behavior: smooth; overflow-x: hidden; }
 
+/* iOS lets a finger drag the page sideways even with the rule above, so what
+   sticks out is also cut off at <body>. `clip` (unlike hidden) doesn't make a
+   scroll container, so the sticky header is safe. Fixed layers escape this:
+   #mobile-overlay clips its own closed drawer. */
+body { overflow-x: clip; }
+
 /* Nuxt view transitions: a brief, soft dissolve keeps navigation feeling
    continuous without competing with property photography or page content. */
 ::view-transition-old(root) {
@@ -376,6 +382,12 @@ main:focus { outline: none; box-shadow: none; }
    sections can alternate left/right. */
 [data-reveal="slide-left"] { transform: translate3d(-72px, 0, 0); }
 [data-reveal="slide-right"] { transform: translate3d(72px, 0, 0); }
+/* On a phone 72px reaches past the screen edge and widens the page, so the
+   slide stays inside the side padding (20px there). */
+@media (max-width: 760px) {
+  [data-reveal="slide-left"] { transform: translate3d(-16px, 0, 0); }
+  [data-reveal="slide-right"] { transform: translate3d(16px, 0, 0); }
+}
 
 [data-reveal][data-revealed] {
   opacity: 1;

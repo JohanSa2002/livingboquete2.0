@@ -282,7 +282,7 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
   <div
     id="mobile-overlay"
     :class="{ hidden: !menuOpen }"
-    style="position:fixed;inset:0;z-index:70;background:rgba(20,15,10,.45)"
+    style="position:fixed;inset:0;z-index:70;overflow:hidden;background:rgba(20,15,10,.45)"
     @click.self="closeMobile"
   >
     <div
