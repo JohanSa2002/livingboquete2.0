@@ -71,7 +71,6 @@ onMounted(() => {
 
     <div class="pad-sec hero-shell">
       <div class="hero-pane">
-        <div class="hero-kicker"><span /> {{ lang === 'en' ? 'MIKA Homes · Boquete, Panama' : 'MIKA Homes · Boquete, Panamá' }}</div>
         <h1 class="hero-title">
           {{ lang === 'en' ? 'Find your next home among the mountains.' : 'Encuentra tu próximo hogar entre montañas.' }}
         </h1>
@@ -154,8 +153,6 @@ onMounted(() => {
   /* The pane fades up with the page instead of popping in with the image. */
   animation: hero-pane-in .6s var(--ease-out-strong) both;
 }
-.hero-kicker { display: flex; align-items: center; gap: 10px; color: var(--color-gold-pale); font-size: 12px; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; margin-bottom: 22px; }
-.hero-kicker span { width: 30px; height: 2px; background: var(--color-gold-light); }
 .hero-title {
   font-family: var(--font-display);
   font-weight: 800;
