@@ -8,7 +8,3 @@ alter table leads add column if not exists move_in text;
 alter table leads add column if not exists duracion text;
 alter table leads add column if not exists personas integer;
 alter table leads add column if not exists mascotas boolean;
-
--- Rental-request leads accept either email or WhatsApp (celular) — not
--- both required, unlike the guide/owner forms which still require email.
-alter table leads alter column email drop not null;

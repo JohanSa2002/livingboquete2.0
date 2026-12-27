@@ -59,7 +59,7 @@ server/
   routes/                sitemap.xml
   utils/                 supabase, adminAuth, publicContent, email, leadNotify
 shared/                  Tipos, i18n, constantes, helpers de listings y esquemas del CMS
-supabase/migrations/     0001 init · 0002/0003 tipos de lead · 0004 listings · 0005 punto público
+supabase/migrations/     tablas, tipos de lead, listings y punto público. Los nombres deben coincidir con los registrados en la nube: no renombrarlos
 scripts/                 seeds, setup de storage, copia nube→local, imágenes del hero
 .archive/                Código de la fase /alquiler, retirado al pasar a /propiedades
 ```
