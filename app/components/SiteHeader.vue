@@ -76,14 +76,23 @@ const scrolled = ref(false)
 const hidden = useState('header-hidden', () => false)
 let lastY = 0
 
+// On the home page the bar lies clear over the cover photo, with light text,
+// and turns solid once the page moves. It also stays put there, so the change
+// can be seen; every other page keeps the hide-on-scroll.
+const isHome = computed(() => route.path.replace(/\/$/, '') === localePath('/').replace(/\/$/, ''))
+const pastTop = ref(false)
+const overPhoto = computed(() => isHome.value && !pastTop.value)
+watch(isHome, () => { hidden.value = false })
+
 function onScroll() {
   // Clamp negative values from iOS rubber-band overscroll.
   const y = Math.max(0, window.scrollY)
   scrolled.value = y > 8
+  pastTop.value = y > 50
 
   // Never slide the header away while the mobile drawer is open — its own
   // close button lives inside it.
-  if (menuOpen.value || y <= 12) {
+  if (menuOpen.value || isHome.value || y <= 12) {
     hidden.value = false
     lastY = y
     return
@@ -175,7 +184,7 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
 </script>
 
 <template>
-  <header class="site-header" :class="{ 'is-scrolled': scrolled, 'is-hidden': hidden }">
+  <header class="site-header" :class="{ 'is-scrolled': scrolled, 'is-hidden': hidden, 'is-home': isHome, 'is-over-photo': overPhoto }">
     <div class="header-inner">
       <!-- Logo -->
       <div class="header-zone-start" style="display:flex;align-items:center;gap:14px">
@@ -184,6 +193,14 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
             <img
               src="/logo-mika-dark.webp"
               alt="Mika Homes"
+              class="logo-dark"
+              style="position:absolute;top:calc(-452px * var(--s));left:calc(-134px * var(--s));width:calc(1080px * var(--s));height:calc(1080px * var(--s));max-width:none"
+            >
+            <img
+              v-if="isHome"
+              src="/logo-mika-light.webp"
+              alt=""
+              class="logo-light"
               style="position:absolute;top:calc(-452px * var(--s));left:calc(-134px * var(--s));width:calc(1080px * var(--s));height:calc(1080px * var(--s));max-width:none"
             >
           </span>
@@ -368,8 +385,21 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
   background: rgba(245, 242, 233, .8);
   box-shadow: inset 0 -1px 0 var(--color-border);
 }
+/* The dark cover photo passes underneath here, and would grey thinner glass. */
+.site-header.is-home::before { background: rgba(245, 242, 233, .95); }
+/* Over the cover photo: no glass, light text. */
+.site-header.is-over-photo::before {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+.logo-dark, .logo-light { transition: opacity .3s ease; }
+.logo-light { opacity: 0; }
+.is-over-photo .logo-light { opacity: 1; }
+.is-over-photo .logo-dark { opacity: 0; }
 @media (prefers-reduced-transparency: reduce) {
-  .site-header::before,
+  .site-header:not(.is-over-photo)::before,
   .site-header.is-scrolled::before {
     background: var(--color-sand);
     -webkit-backdrop-filter: none;
@@ -412,7 +442,7 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
   border-radius: var(--radius-pill);
   background: var(--color-sage);
   transform: translateX(0);
-  transition: transform .26s var(--ease-out-strong), width .26s var(--ease-out-strong), opacity .2s ease;
+  transition: transform .26s var(--ease-out-strong), width .26s var(--ease-out-strong), opacity .2s ease, background-color .3s ease;
   pointer-events: none;
   z-index: 0;
 }
@@ -435,6 +465,8 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
   transition: color .2s ease;
 }
 .nav-link:hover, .nav-link:focus-visible, .nav-link.is-active { color: var(--color-forest); }
+.is-over-photo .nav-link { color: var(--color-white); }
+.is-over-photo .nav-pill { background: rgba(255, 255, 255, .2); }
 
 .lang-toggle-group {
   box-shadow: var(--shadow-sm);
@@ -476,6 +508,8 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
   transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .16s var(--ease-out);
 }
 .lang-trigger:hover { background: rgba(49, 77, 58, .06); border-color: var(--color-forest); color: var(--color-forest); }
+.is-over-photo .lang-trigger { border-color: rgba(255, 255, 255, .5); color: var(--color-white); }
+.is-over-photo .lang-trigger:hover { background: rgba(255, 255, 255, .16); border-color: var(--color-white); }
 .lang-trigger:active { transform: scale(.96); }
 .lang-trigger:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
 .lang-chevron { transition: transform .22s var(--ease-out); }
@@ -521,6 +555,9 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
   background: rgba(49, 77, 58, .06);
   border-color: var(--color-leaf);
 }
+.is-over-photo .mobile-burger { border-color: rgba(255, 255, 255, .5); }
+.is-over-photo .mobile-burger:hover { background: rgba(255, 255, 255, .16); }
+.is-over-photo .burger-line { background: var(--color-white); }
 .mobile-burger:active { transform: scale(.94); }
 .burger-line {
   width: 18px;
@@ -528,7 +565,7 @@ watch(() => route.path, () => nextTick(() => positionNavPill(activeNavLink())))
   background: var(--color-ink);
   border-radius: 2px;
   transform-origin: center;
-  transition: transform .28s var(--ease-drawer), opacity .18s ease;
+  transition: transform .28s var(--ease-drawer), opacity .18s ease, background-color .3s ease;
 }
 .mobile-burger.is-open .burger-line:nth-child(1) { transform: translateY(6px) rotate(45deg); }
 .mobile-burger.is-open .burger-line:nth-child(2) { opacity: 0; transform: scaleX(.3); }

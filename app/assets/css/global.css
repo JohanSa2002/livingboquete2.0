@@ -38,8 +38,8 @@
   --color-border-soft: #ECE9E0;
 
   /* Type */
-  --font-display: 'Manrope', system-ui, sans-serif;
-  --font-body: 'Inter', system-ui, sans-serif;
+  --font-display: 'Manrope', 'Manrope Fallback', system-ui, sans-serif;
+  --font-body: 'Inter', 'Inter Fallback', system-ui, sans-serif;
   --font-accent: 'Spectral', Georgia, serif;
 
   --text-hero: clamp(38px, 5.4vw, 64px);
@@ -377,7 +377,7 @@ main:focus { outline: none; box-shadow: none; }
 [data-reveal="slide-left"] { transform: translate3d(-72px, 0, 0); }
 [data-reveal="slide-right"] { transform: translate3d(72px, 0, 0); }
 
-[data-reveal].is-revealed {
+[data-reveal][data-revealed] {
   opacity: 1;
   transform: translate3d(0, 0, 0);
 }
@@ -492,6 +492,9 @@ main:focus { outline: none; box-shadow: none; }
   margin: 10px 10px 5px;
   pointer-events: none;
 }
+/* The satellite credits are long: they wrap beside the logo (86 px plus its
+   margins) instead of running over it. */
+.leaflet-control-container:has(.gmaps-logo) .leaflet-bottom.leaflet-right { max-width: calc(100% - 106px); }
 
 /* Loading placeholder: a slow breath, on opacity only. */
 .skeleton { background: var(--color-sand-deep); border-radius: 8px; animation: skeleton 1.4s ease-in-out infinite alternate; }

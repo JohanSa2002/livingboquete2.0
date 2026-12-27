@@ -124,7 +124,7 @@ let baseRequest = 0
 async function setBase() {
   if (!L || !map) return
   const request = ++baseRequest
-  const layer = await addBaseLayer(L, map, {}, view.value === 'map' ? 'muted' : 'satellite')
+  const layer = await addBaseLayer(L, map, {}, view.value)
   if (request !== baseRequest || !map) {
     layer.remove()
     return
@@ -451,7 +451,7 @@ onMounted(async () => {
     }
     if (props.selectedId && !props.initialView) revealSelected()
 
-    // The map's column is resizable, and it can be hidden: keep Leaflet's cached
+    // The map's column follows the window, and it can be hidden: keep Leaflet's cached
     // size in step with it.
     ro = new ResizeObserver(() => {
       if (!mapEl.value?.offsetWidth) return

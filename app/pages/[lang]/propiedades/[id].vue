@@ -31,32 +31,8 @@ const purchase = computed(() =>
   listing.value && listing.value.kind !== 'rent' ? listing.value as SaleListing | LandListing : null,
 )
 
-// Similar listings: same zone first, then overlapping amenities/type — best
-// effort with the catalog we actually have, not a real recommendation engine.
-const { data: otherListings } = await useContentList('listings', { exclude: id, lazy: true })
-// Same kind, same zone first, newest catalogue order otherwise.
-const purchaseSimilar = computed(() => {
-  const cur = purchase.value
-  if (!cur) return []
-  return (otherListings.value ?? [])
-    .filter(o => o.kind === cur.kind)
-    .sort((a, b) => Number(b.zone === cur.zone) - Number(a.zone === cur.zone))
-    .slice(0, 3)
-})
-
-const SIMILAR = computed(() => {
-  const s = stay.value
-  if (!s) return []
-  const rentals = (otherListings.value ?? []).filter(o => o.kind === 'rent')
-  const score = (other: typeof rentals[number]) => {
-    let n = 0
-    if (other.loc?.es === s.loc?.es) n += 3
-    if (other.type === s.type) n += 1
-    n += (other.amen ?? []).filter(a => s.amen.includes(a)).length
-    return n
-  }
-  return rentals.sort((a, b) => score(b) - score(a)).slice(0, 4)
-})
+// Chosen on the server (server/utils/pickListings.ts), up to four.
+const { data: similar } = await useContentList('listings', { similar: id, lazy: true })
 
 // "Campo vacío = sección oculta": the breakdown only renders when the admin
 // actually filled these in — never a fabricated $0.
@@ -177,7 +153,7 @@ const requestModal = ref<{ openModal: () => void } | null>(null)
 </script>
 
 <template>
-  <ListingDetail v-if="purchase" :listing="purchase" :similar="purchaseSimilar" />
+  <ListingDetail v-if="purchase" :listing="purchase" :similar="similar" />
   <!-- data-no-reveal: the scroll-reveal plugin hid this page's text after
        hydration and re-showed it, pushing LCP back by seconds. -->
   <div v-else-if="stay" class="rental" data-no-reveal>
@@ -428,12 +404,12 @@ const requestModal = ref<{ openModal: () => void } | null>(null)
       />
 
       <!-- SIMILAR LISTINGS -->
-      <section v-if="SIMILAR.length > 0" class="pad-sec" style="max-width:1120px;margin:0 auto;padding:72px 26px 0">
+      <section v-if="similar.length > 0" class="pad-sec" style="max-width:1120px;margin:0 auto;padding:72px 26px 0">
         <h2 class="rental-h2">
           {{ lang === 'en' ? 'Similar properties' : 'Propiedades similares' }}
         </h2>
         <div class="similar-grid">
-          <ListingCard v-for="p in SIMILAR" :key="p.id" :listing="p" />
+          <ListingCard v-for="p in similar" :key="p.id" :listing="p" />
         </div>
       </section>
   </div>

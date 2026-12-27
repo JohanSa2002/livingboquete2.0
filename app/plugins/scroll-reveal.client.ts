@@ -56,8 +56,10 @@ function setupScrollReveals() {
 
   function reveal(el: HTMLElement) {
     const delay = Number.parseInt(el.getAttribute('data-reveal-delay') || '0', 10)
-    if (delay > 0) setTimeout(() => el.classList.add('is-revealed'), delay)
-    else el.classList.add('is-revealed')
+    // An attribute, not a class: the home sections hydrate later than this
+    // runs, and Vue compares classes with what the server sent.
+    if (delay > 0) setTimeout(() => el.setAttribute('data-revealed', ''), delay)
+    else el.setAttribute('data-revealed', '')
   }
 
   // rootMargin pulls the trigger line up from the bottom edge so a section
@@ -72,7 +74,7 @@ function setupScrollReveals() {
 
   // Read every rect BEFORE writing any class below — interleaving reads and
   // writes per element forces a layout flush on every iteration.
-  const toEvaluate = elements.filter(el => !el.classList.contains('is-revealed'))
+  const toEvaluate = elements.filter(el => !el.hasAttribute('data-revealed'))
   const rects = toEvaluate.map(el => el.getBoundingClientRect())
 
   toEvaluate.forEach((el, i) => {
@@ -84,7 +86,7 @@ function setupScrollReveals() {
 
 export default defineNuxtPlugin((nuxtApp) => {
   // app:mounted fires before the page inside <NuxtPage>'s Suspense has
-  // hydrated — adding `is-revealed` at that point makes every heading a
+  // hydrated — writing to a heading at that point makes every heading a
   // hydration mismatch. app:suspense:resolve is the first moment the server
   // HTML is fully owned by Vue; page:finish covers client-side navigations
   // after that.

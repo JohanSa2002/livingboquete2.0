@@ -4,12 +4,14 @@
 // mutate anything. Reads go through the memoised readPublicContent.
 export default defineEventHandler(async (event) => {
   const table = assertContentTable(getRouterParam(event, 'table'))
-  const { id, exclude, limit } = getQuery(event)
+  const { id, exclude, limit, top, similar } = getQuery(event)
 
   const result = await readPublicContent(table, {
     id: id ? String(id) : undefined,
     exclude: exclude ? String(exclude) : undefined,
     limit: limit ? Number(limit) : undefined,
+    top: top ? Math.min(12, Math.max(1, Math.trunc(Number(top)) || 1)) : undefined,
+    similar: similar ? String(similar) : undefined,
   })
 
   if (id && !result) {

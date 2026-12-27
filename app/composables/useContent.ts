@@ -24,13 +24,16 @@ const keep = (key: string, app: ReturnType<typeof useNuxtApp>, ctx: { cause: str
 export function useContentList<T extends ContentTable>(
   table: T,
   // `lazy`: navigate at once and let the page show its own loading state.
-  opts: { exclude?: MaybeRefOrGetter<string>; limit?: number; lazy?: boolean } = {},
+  // `top` and `similar` are for listings (see server/utils/pickListings.ts).
+  opts: { exclude?: MaybeRefOrGetter<string>; limit?: number; top?: number; similar?: MaybeRefOrGetter<string>; lazy?: boolean } = {},
 ) {
   return useFetch<ListMap[T][]>(`/api/public/${table}`, {
-    key: () => `content:${table}:${toValue(opts.exclude) ?? ''}:${opts.limit ?? ''}`,
+    key: () => `content:${table}:${toValue(opts.exclude) ?? ''}:${opts.limit ?? ''}:${opts.top ?? ''}:${toValue(opts.similar) ?? ''}`,
     query: {
       ...(opts.exclude ? { exclude: computed(() => toValue(opts.exclude!)) } : {}),
       ...(opts.limit ? { limit: opts.limit } : {}),
+      ...(opts.top ? { top: opts.top } : {}),
+      ...(opts.similar ? { similar: computed(() => toValue(opts.similar!)) } : {}),
     },
     default: () => [] as ListMap[T][],
     getCachedData: keep,

@@ -43,14 +43,24 @@ watch(results, () => {
   if (selectedId.value && !loading.value && !selected.value) selectedId.value = null
 })
 
+// The list is drawn in batches as it is scrolled; the map always has them all.
+const BATCH = 18
+const shown = ref(BATCH)
+const cards = computed(() => results.value.slice(0, shown.value))
+watch([state, sort], () => { shown.value = BATCH })
+// A property picked on the map has to be in the list to scroll to it.
+watch([selectedId, results], () => {
+  const i = selectedId.value ? results.value.findIndex(l => l.id === selectedId.value) : -1
+  if (i >= shown.value) shown.value = Math.ceil((i + 1) / BATCH) * BATCH
+}, { immediate: true })
+
 // Re-fit the map whenever a filter changes.
 const fitKey = ref(0)
 watch(state, () => { fitKey.value++ })
 watch(() => listings.value.length, () => { fitKey.value++ })
 
 // --- Layout --------------------------------------------------------------------
-// Desktop: map and list side by side with a separator to resize them, or either
-// one alone. Phones and small tablets: one at a time; the map is a full-screen
+// Desktop: map and list side by side at a fixed width, or either one alone. Phones and small tablets: one at a time; the map is a full-screen
 // view of its own (?mapa=1), so the phone's back button returns to the list.
 const route = useRoute()
 const router = useRouter()
@@ -58,8 +68,6 @@ const isMobile = ref(false)
 const mounted = ref(false)
 type Mode = 'split' | 'map' | 'list'
 const mode = ref<Mode>('split')
-const DEFAULT_SPLIT = 42
-const split = ref(DEFAULT_SPLIT)
 const LAYOUT_KEY = 'mika:vista-propiedades'
 
 const mapOpen = computed(() => isMobile.value && route.query.mapa === '1')
@@ -70,38 +78,11 @@ watch([mounted, isMobile, mapOpen, mode, loading], () => {
 })
 
 const saveLayout = () => {
-  try { localStorage.setItem(LAYOUT_KEY, JSON.stringify({ split: split.value, mode: mode.value })) }
+  try { localStorage.setItem(LAYOUT_KEY, JSON.stringify({ mode: mode.value })) }
   catch { /* not saved */ }
 }
 function setMode(m: Mode) {
   mode.value = m
-  saveLayout()
-}
-
-const bodyEl = ref<HTMLElement | null>(null)
-const dragging = ref(false)
-const setSplit = (v: number) => { split.value = Math.round(Math.min(70, Math.max(25, v)) * 10) / 10 }
-function onSplitDown(e: PointerEvent) {
-  dragging.value = true
-  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-}
-function onSplitMove(e: PointerEvent) {
-  if (!dragging.value || !bodyEl.value) return
-  const box = bodyEl.value.getBoundingClientRect()
-  setSplit(((e.clientX - box.left) / box.width) * 100)
-}
-function onSplitUp() {
-  dragging.value = false
-  saveLayout()
-}
-function onSplitKey(e: KeyboardEvent) {
-  const step = { ArrowLeft: -4, ArrowRight: 4 }[e.key]
-  if (step) setSplit(split.value + step)
-  else if (e.key === 'Home') setSplit(25)
-  else if (e.key === 'End') setSplit(70)
-  else if (e.key === 'Enter') setSplit(DEFAULT_SPLIT)
-  else return
-  e.preventDefault()
   saveLayout()
 }
 
@@ -194,7 +175,7 @@ watch(openTour, (v) => { if (!v) pushedTour = false })
 // The filters live in the URL; the rest of what the visitor had in front of them
 // (list scroll, map position) is kept here and put back when they
 // return through history.
-interface ExplorerView { path: string; scroll: number; map: MapView | null }
+interface ExplorerView { path: string; scroll: number; shown: number; map: MapView | null }
 const lastView = useState<ExplorerView | null>('explorer-view', () => null)
 const scrollEl = ref<HTMLElement | null>(null)
 const mapRef = ref<{ getView: () => MapView | null; centreNext: () => void } | null>(null)
@@ -203,6 +184,7 @@ const restored = import.meta.client && router.options.history.state.forward && l
   ? lastView.value
   : null
 if (restored) {
+  shown.value = Math.max(shown.value, restored.shown)
   // On phones the page itself scrolls: after the site's own jump to the top.
   useNuxtApp().hooks.hookOnce('page:finish', () => {
     requestAnimationFrame(() => {
@@ -216,9 +198,25 @@ onBeforeRouteLeave(() => {
   lastView.value = {
     path: withoutSel(route.fullPath),
     scroll: (isMobile.value ? window.scrollY : scrollEl.value?.scrollTop) ?? 0,
+    shown: shown.value,
     map: mapRef.value?.getView() ?? null,
   }
 })
+
+// The button under the last card asks for the next batch when it comes near.
+// Desktop scrolls the list, phones scroll the page. Watching `shown` too starts
+// a new observer after each batch, in case the button is still near.
+const moreEl = ref<HTMLElement | null>(null)
+const showMore = () => { shown.value += BATCH }
+watch([moreEl, isMobile, shown], (_, __, onCleanup) => {
+  if (!moreEl.value) return
+  const io = new IntersectionObserver(([entry]) => { if (entry?.isIntersecting) showMore() }, {
+    root: isMobile.value ? null : scrollEl.value,
+    rootMargin: '900px 0px',
+  })
+  io.observe(moreEl.value)
+  onCleanup(() => io.disconnect())
+}, { flush: 'post' })
 
 let mq: MediaQueryList | null = null
 const syncMq = () => { isMobile.value = !!mq?.matches }
@@ -229,7 +227,6 @@ onMounted(() => {
   window.addEventListener('keydown', onKey)
   try {
     const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '{}')
-    if (Number.isFinite(saved.split)) setSplit(saved.split)
     if (['split', 'map', 'list'].includes(saved.mode)) mode.value = saved.mode
   }
   catch { /* the defaults */ }
@@ -252,8 +249,8 @@ const resultsLabel = computed(() => {
 </script>
 
 <template>
-  <div class="explorer" :class="[`is-${mode}`, { 'is-dragging': dragging, 'map-open': mapOpen }]" data-no-reveal>
-    <div ref="bodyEl" class="ex-body" :style="`--map:${split}%`">
+  <div class="explorer" :class="[`is-${mode}`, { 'map-open': mapOpen }]" data-no-reveal>
+    <div class="ex-body">
       <section class="ex-panel" :aria-label="en ? 'Property list' : 'Lista de propiedades'" :inert="mapOpen || undefined">
         <header class="ex-head">
           <div class="ex-title">
@@ -303,7 +300,7 @@ const resultsLabel = computed(() => {
           </div>
           <TransitionGroup v-else-if="results.length" tag="div" name="card" class="ex-cards">
             <ListingCard
-              v-for="l in results"
+              v-for="l in cards"
               :key="l.id"
               :ref="el => setCardEl(l.id, el)"
               :listing="l"
@@ -320,30 +317,13 @@ const resultsLabel = computed(() => {
             <p>{{ en ? 'Try removing one, or start over.' : 'Prueba a quitar alguno o empieza de nuevo.' }}</p>
             <button type="button" class="ex-solid" @click="reset">{{ en ? 'Clear filters' : 'Limpiar filtros' }}</button>
           </div>
+          <button v-if="!loading && cards.length < results.length" ref="moreEl" type="button" class="ex-more" @click="showMore">{{ en ? 'Show more' : 'Mostrar más' }}</button>
         </div>
 
         <div class="ex-float">
           <button type="button" class="ex-switch" @click="openMap()"><Icon name="map" :size="18" />{{ en ? 'Map' : 'Ver mapa' }}</button>
         </div>
       </section>
-
-      <div
-        class="ex-split"
-        role="separator"
-        tabindex="0"
-        aria-orientation="vertical"
-        :aria-label="en ? 'Resize map and list' : 'Ajustar el tamaño del mapa y la lista'"
-        :aria-valuenow="Math.round(split)"
-        aria-valuemin="25"
-        aria-valuemax="70"
-        :title="en ? 'Drag to resize · double click to reset' : 'Arrastra para ajustar · doble clic para restablecer'"
-        @pointerdown="onSplitDown"
-        @pointermove="onSplitMove"
-        @pointerup="onSplitUp"
-        @pointercancel="onSplitUp"
-        @dblclick="setSplit(DEFAULT_SPLIT); saveLayout()"
-        @keydown="onSplitKey"
-      />
 
       <div class="ex-map">
         <ClientOnly>
@@ -413,19 +393,14 @@ const resultsLabel = computed(() => {
 .explorer { height: calc(100dvh - var(--header-h)); min-height: 560px; background: var(--color-sand); -webkit-tap-highlight-color: transparent; }
 .explorer button, .explorer select { touch-action: manipulation; }
 
-/* --- Map | separator | list --- */
-.ex-body { display: grid; height: 100%; padding: 0 0 16px 16px; grid-template: 'map split list' 100% / minmax(300px, var(--map)) 20px minmax(400px, 1fr); }
+/* --- Map | list --- */
+.ex-body { display: grid; height: 100%; padding: 0 0 16px 16px; column-gap: 20px; grid-template: 'map list' 100% / minmax(300px, 42%) minmax(400px, 1fr); }
 .ex-panel { grid-area: list; display: flex; flex-direction: column; min-width: 0; min-height: 0; container: catalogue / inline-size; }
-.ex-split { grid-area: split; position: relative; cursor: col-resize; touch-action: none; }
-.ex-split::before { content: ''; position: absolute; top: 50%; left: 50%; width: 5px; height: 52px; margin: -26px 0 0 -2.5px; border-radius: 999px; background: var(--color-sand-muted); transition: background-color .15s ease, transform .2s var(--ease-out); }
-.ex-split:focus-visible { box-shadow: none; }
-.ex-split:focus-visible::before, .is-dragging .ex-split::before { background: var(--color-forest); transform: scaleY(1.3); }
 .ex-map { grid-area: map; position: relative; isolation: isolate; min-width: 0; min-height: 0; overflow: hidden; border-radius: 18px; background: var(--color-sand-deep); }
-.is-dragging { user-select: none; cursor: col-resize; }
 .is-list .ex-body { padding-left: 0; grid-template: 'list' 100% / minmax(0, 1fr); }
-.is-list .ex-split, .is-list .ex-map { display: none; }
+.is-list .ex-map { display: none; }
 .is-map .ex-body { padding-right: 16px; grid-template: 'list' auto 'map' minmax(0, 1fr) / minmax(0, 1fr); }
-.is-map .ex-split, .is-map .ex-scroll { display: none; }
+.is-map .ex-scroll { display: none; }
 .is-map .ex-panel { position: relative; z-index: 2; }
 .is-map .ex-head, .is-map .ex-filters, .is-map .ex-applied { padding-left: 0; padding-right: 0; }
 
@@ -461,6 +436,7 @@ const resultsLabel = computed(() => {
 /* --- Cards --- */
 .ex-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 24px 24px 6px; scrollbar-width: thin; scrollbar-color: var(--color-sand-muted) transparent; }
 .ex-cards { display: grid; gap: 20px; }
+.ex-more { display: block; min-height: 44px; margin: 20px auto 0; padding: 0 20px; border: 0; border-radius: 999px; background: none; color: var(--color-forest); font: inherit; font-weight: 600; cursor: pointer; }
 @container catalogue (min-width: 520px) { .ex-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container catalogue (min-width: 960px) { .ex-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @container catalogue (min-width: 1300px) { .ex-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -500,7 +476,6 @@ const resultsLabel = computed(() => {
 .ex-switch:focus-visible { border-radius: 999px; }
 
 @media (hover: hover) and (pointer: fine) {
-  .ex-split:hover::before { background: var(--color-forest); }
   .ex-toggle:hover, .ex-sort select:hover { border-color: var(--color-leaf); }
   .ex-chip:hover { background: #cfd9c9; }
   .ex-solid:hover { background: var(--color-forest-dark); }
@@ -510,7 +485,7 @@ const resultsLabel = computed(() => {
 @media (max-width: 880px) {
   .explorer { height: auto; min-height: calc(100dvh - var(--header-h)); }
   .ex-body, .is-list .ex-body, .is-map .ex-body { display: block; height: auto; padding: 0; }
-  .ex-split, .ex-map, .ex-toggle, .ex-bar-full { display: none !important; }
+  .ex-map, .ex-toggle, .ex-bar-full { display: none !important; }
   .map-open .ex-map { display: block !important; position: fixed; inset: 0; z-index: 1100; height: 100dvh; border-radius: 0; }
   .is-map .ex-scroll { display: block; }
   .ex-panel { display: block; }
@@ -530,6 +505,6 @@ const resultsLabel = computed(() => {
   .ex-switch--list { position: absolute; left: 50%; z-index: 560; translate: -50% 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ex-panel .ex-filters, .ex-chip, .ex-solid, .ex-switch, .ex-split::before, .ex-rise-enter-active, .ex-panel-up-enter-active, .ex-panel-up-leave-active { transition: none; }
+  .ex-panel .ex-filters, .ex-chip, .ex-solid, .ex-switch, .ex-rise-enter-active, .ex-panel-up-enter-active, .ex-panel-up-leave-active { transition: none; }
 }
 </style>

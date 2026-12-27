@@ -77,6 +77,10 @@ async function open(source: HTMLElement, next: Item, type: Kind) {
   const [gsap] = await Promise.all([gsapP, nextTick()])
   if (!modal.value || !backdrop.value || !bodyContent.value) return
 
+  // The modal is reused, so it still holds the scroll of the card before. Reset
+  // once it is on screen: a hidden element ignores scrollTop.
+  bodyContent.value.scrollTop = 0
+
   gsap.set(modal.value, {
     position: 'fixed', top: rect.top, left: rect.left,
     width: rect.width, height: rect.height, borderRadius: 14, opacity: 1,

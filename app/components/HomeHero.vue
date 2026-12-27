@@ -1,38 +1,72 @@
 <script setup lang="ts">
 const { lang, localePath } = useLocale()
 
-// Hero widths/quality must match scripts/generate-hero-images.mjs, which
-// pre-renders these into /public/hero at build time — see that file for why.
-const HERO_WIDTHS = [480, 768, 1080, 1440, 1920]
-const heroSrcset = HERO_WIDTHS.map(w => `/hero/hero-${w}.webp ${w}w`).join(', ')
+// Full-screen photos that take turns. Files and widths must match
+// scripts/generate-hero-images.mjs, which pre-renders them into /public/hero at
+// build time — see that file for why.
+const srcset = (name: string, widths: number[]) => widths.map(w => `/hero/${name}-${w}.webp ${w}w`).join(', ')
+const SMALL = [480, 768, 1080, 1400]
+const slides = [
+  { src: '/hero/hero-1920.webp', srcset: srcset('hero', [480, 768, 1080, 1440, 1920]), es: 'Atardecer sobre el volcán Barú y Boquete', en: 'Sunset over Barú volcano and Boquete' },
+  { src: '/hero/terraza-1400.webp', srcset: srcset('terraza', SMALL), es: 'Terraza con vista al volcán Barú', en: 'Terrace facing Barú volcano' },
+  { src: '/hero/casa-1400.webp', srcset: srcset('casa', SMALL), es: 'Casa iluminada al anochecer', en: 'House lit up at dusk' },
+  { src: '/hero/jardin-1400.webp', srcset: srcset('jardin', SMALL), es: 'Jardín y terraza de una casa al atardecer', en: 'Garden and terrace of a house at sunset' },
+]
 
 useHead({
   link: [{
     rel: 'preload',
     as: 'image',
-    href: '/hero/hero-1920.webp',
-    imagesrcset: heroSrcset,
+    href: slides[0]!.src,
+    imagesrcset: slides[0]!.srcset,
     imagesizes: '100vw',
     fetchpriority: 'high',
   }],
+})
+
+const current = ref(0)
+const previous = ref(-1)
+// Only the first photo is in the HTML; each of the others is fetched one turn
+// before it is needed.
+const wanted = ref(new Set([0]))
+// The turn is timed by the progress bar's own CSS animation, so the bar and the
+// photo can't drift apart. It starts on the client, and never on its own for
+// visitors who asked for less motion.
+const playing = ref(false)
+
+function show(i: number) {
+  if (i === current.value) return
+  previous.value = current.value
+  current.value = i
+  wanted.value.add(i).add((i + 1) % slides.length)
+}
+const next = () => show((current.value + 1) % slides.length)
+
+onMounted(() => {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  wanted.value.add(1)
+  playing.value = true
 })
 </script>
 
 <template>
   <section class="home-hero">
-    <img
-      src="/hero/hero-1920.webp"
-      :srcset="heroSrcset"
-      sizes="100vw"
-      width="1920"
-      height="1080"
-      alt="Vista de Boquete"
-      loading="eager"
-      fetchpriority="high"
-      style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1"
-    >
-    <!-- Lighter wash than before: the glass pane now carries text contrast,
-         so the photo can stay brighter around it. -->
+    <template v-for="(s, i) in slides" :key="s.src">
+      <img
+        v-if="wanted.has(i)"
+        :src="s.src"
+        :srcset="s.srcset"
+        sizes="100vw"
+        width="1920"
+        height="1080"
+        :alt="lang === 'en' ? s.en : s.es"
+        :aria-hidden="i !== current || undefined"
+        :loading="i ? undefined : 'eager'"
+        :fetchpriority="i ? 'low' : 'high'"
+        class="hero-photo"
+        :class="{ 'is-current': i === current, 'is-previous': i === previous }"
+      >
+    </template>
     <div class="hero-wash" />
 
     <div class="pad-sec hero-shell">
@@ -54,6 +88,26 @@ useHead({
           <a href="#zonas" class="hero-secondary">{{ lang === 'en' ? 'Discover the areas' : 'Descubrir las zonas' }}</a>
         </div>
       </div>
+
+      <div class="hero-turns" :class="{ 'is-paused': !playing }" role="group" :aria-label="lang === 'en' ? 'Cover photos' : 'Fotos de portada'">
+        <button
+          v-for="(s, i) in slides"
+          :key="s.src"
+          type="button"
+          class="hero-turn"
+          :class="{ 'is-current': i === current, 'is-done': i < current }"
+          :aria-label="`${lang === 'en' ? 'Photo' : 'Foto'} ${i + 1}: ${lang === 'en' ? s.en : s.es}`"
+          :aria-current="i === current || undefined"
+          @click="show(i)"
+        >
+          <span class="hero-track"><span class="hero-fill" @animationend="next" /></span>
+        </button>
+        <button type="button" class="hero-pause" :aria-label="playing ? (lang === 'en' ? 'Pause photos' : 'Pausar fotos') : (lang === 'en' ? 'Play photos' : 'Reproducir fotos')" @click="playing = !playing">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path :d="playing ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M7 4l13 8-13 8z'" />
+          </svg>
+        </button>
+      </div>
     </div>
   </section>
 </template>
@@ -61,18 +115,29 @@ useHead({
 <style scoped>
 .home-hero {
   position: relative;
-  min-height: min(740px, 78dvh);
+  /* Runs up under the header, which is clear while it lies over the photo. */
+  margin-top: calc(var(--header-h) * -1);
+  min-height: max(620px, 100svh);
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   overflow: hidden;
   background: var(--color-forest-dark);
 }
+/* The photo leaving stays whole underneath while the new one fades in on top:
+   fading both would let the background darken the change. */
+.hero-photo { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+.hero-photo.is-previous { z-index: 1; opacity: 1; }
+.hero-photo.is-current { z-index: 2; opacity: 1; }
+.hero-photo.is-previous ~ .hero-photo.is-current,
+.hero-photo.is-current:has(~ .hero-photo.is-previous) { animation: hero-photo-in .8s ease-in-out; }
+@keyframes hero-photo-in { from { opacity: 0; } }
 .hero-wash {
   position: absolute;
   inset: 0;
   z-index: 3;
-  background: linear-gradient(90deg, rgba(18, 28, 19, .8), rgba(20, 30, 20, .47) 46%, rgba(20, 30, 20, .08) 100%),
-    linear-gradient(0deg, rgba(15, 22, 15, .32), transparent 50%);
+  background: linear-gradient(180deg, rgba(15, 22, 15, .6), transparent 170px),
+    linear-gradient(0deg, rgba(15, 22, 15, .78), rgba(15, 22, 15, .3) 55%, rgba(15, 22, 15, .1)),
+    linear-gradient(90deg, rgba(18, 28, 19, .5), transparent 65%);
 }
 .hero-shell {
   position: relative;
@@ -80,7 +145,8 @@ useHead({
   width: 100%;
   max-width: 1240px;
   margin: 0 auto;
-  padding: 80px 26px;
+  padding-top: calc(var(--header-h) + 40px);
+  padding-bottom: 22px;
 }
 .hero-pane {
   max-width: 690px;
@@ -113,18 +179,29 @@ useHead({
 .hero-primary { background: var(--color-sand); color: var(--color-forest-dark); }
 .hero-primary:hover { background: var(--color-white); }
 .hero-secondary { color: var(--color-cream); font-weight: 700; text-underline-offset: 5px; text-decoration-color: var(--color-gold-light); }
+.hero-turns { display: flex; align-items: center; gap: 8px; margin-top: clamp(28px, 5vh, 52px); }
+/* A thin line to look at, 44px tall to press. */
+.hero-turn { flex: 1; display: grid; align-items: center; height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
+.hero-track { display: block; height: 2px; overflow: hidden; border-radius: 2px; background: rgba(245, 242, 233, .35); transition: background-color .2s ease; }
+.hero-fill { display: block; height: 100%; background: var(--color-sand); transform: scaleX(0); transform-origin: left; }
+.hero-turn.is-current .hero-track { background: rgba(245, 242, 233, .65); }
+.hero-turn.is-done .hero-fill { transform: none; }
+.hero-turn.is-current .hero-fill { animation: hero-turn 6s linear forwards; }
+.is-paused .hero-turn.is-current .hero-fill { animation-play-state: paused; }
+@keyframes hero-turn { to { transform: none; } }
+.hero-pause { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-right: -14px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--color-sand); cursor: pointer; }
+.hero-pause:focus-visible { border-radius: 50%; }
+@media (hover: hover) and (pointer: fine) { .hero-turn:hover .hero-track { background: rgba(245, 242, 233, .65); } }
 @keyframes hero-pane-in {
   from { opacity: 0; transform: translateY(12px) scale(.98); }
   to { opacity: 1; transform: none; }
 }
 @media (max-width: 560px) {
-  .home-hero { min-height: 540px; }
-  .hero-wash { background: linear-gradient(90deg, rgba(18, 28, 19, .76), rgba(20, 30, 20, .38)); }
-  .hero-shell { padding: 64px 20px !important; }
   .hero-actions { align-items: flex-start; flex-direction: column; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hero-pane { animation: hero-pane-fade .3s ease both; }
+  .hero-photo { animation: none !important; }
   @keyframes hero-pane-fade { from { opacity: 0; } to { opacity: 1; } }
 }
 </style>

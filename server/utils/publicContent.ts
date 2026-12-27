@@ -5,6 +5,10 @@ interface ReadOpts {
   id?: string
   exclude?: string
   limit?: number
+  /** Listings only: this many, featured and verified ones first (home page). */
+  top?: number
+  /** Listings only: the few most like this one (a listing's own page). */
+  similar?: string
 }
 
 // Every Supabase round-trip costs 200–700ms and each client-side navigation
@@ -28,7 +32,13 @@ function toPublic(table: ContentTable, data: any) {
   return data
 }
 
-async function readFromSupabase(table: ContentTable, { id, exclude, limit }: ReadOpts) {
+async function readFromSupabase(table: ContentTable, { id, exclude, limit, top, similar }: ReadOpts): Promise<any> {
+  // Both are picked from the (cached) full list, so they cost no extra query.
+  if (table === 'listings' && (top || similar)) {
+    const all = await readPublicContent('listings', {})
+    return similar ? similarListings(all, similar) : topListings(all, top!)
+  }
+
   if (id) {
     const { data: row, error } = await getSupabase()
       .from(table)
@@ -74,8 +84,8 @@ export const readPublicContent = defineCachedFunction(readFromSupabase, {
   swr: true,
   // The options come from the query string, so they're hashed as a structure:
   // joined as text, a value like ?id=- could land on the full list's entry.
-  getKey: (table: ContentTable, { id, exclude, limit }: ReadOpts) =>
-    `${table}:${createHash('sha1').update(JSON.stringify([id ?? null, exclude ?? null, limit ?? null])).digest('hex')}`,
+  getKey: (table: ContentTable, { id, exclude, limit, top, similar }: ReadOpts) =>
+    `${table}:${createHash('sha1').update(JSON.stringify([id ?? null, exclude ?? null, limit ?? null, top ?? null, similar ?? null])).digest('hex')}`,
 })
 
 export async function invalidatePublicContent(table: ContentTable) {

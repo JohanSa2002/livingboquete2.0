@@ -5,7 +5,13 @@
 // full-size originals would be served regardless of width/height/quality.
 const supabaseHost = process.env.SUPABASE_URL ? new URL(process.env.SUPABASE_URL).host : ''
 
-const FONTS = 'https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=Spectral:ital,wght@1,400;1,500&display=swap'
+// The pages without a language in the URL only redirect to the visitor's own
+// (server/middleware/locale-redirect.ts), so no cache may keep the answer.
+const PER_VISITOR = { headers: { 'cache-control': 'private, no-store' } }
+
+// Photos and logos in /public keep their names when they change, so browsers
+// hold them for a week, then keep using them while they check for a new one.
+const STATIC_MEDIA = { headers: { 'cache-control': 'public, max-age=604800, stale-while-revalidate=2592000' } }
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-01-01',
@@ -13,11 +19,20 @@ export default defineNuxtConfig({
 
   modules: ['@nuxt/image'],
 
-  css: ['~/assets/css/global.css', '~/assets/css/stays.css', 'lenis/dist/lenis.css'],
+  css: ['~/assets/css/fonts.css', '~/assets/css/global.css', '~/assets/css/stays.css', 'lenis/dist/lenis.css'],
 
   // picsum.photos 302s to fastly.picsum.photos, so both hosts are allowed —
   // the seed data points at picsum and real content lives in Supabase storage.
   image: {
+    // Without this, Vercel is asked for quality 100 on every image that doesn't
+    // set its own.
+    quality: 65,
+    vercel: {
+      // First match wins: AVIF where the browser takes it, WebP elsewhere.
+      formats: ['image/avif', 'image/webp'],
+      // Uploads get a new name each time, so a resized copy never goes stale.
+      minimumCacheTTL: 60 * 60 * 24 * 31,
+    },
     domains: ['picsum.photos', 'fastly.picsum.photos', ...(supabaseHost ? [supabaseHost] : [])],
     // Provider stays 'auto': IPX locally, /_vercel/image on Vercel. Vercel only
     // renders the widths listed here and rounds any other request UP to the
@@ -78,6 +93,22 @@ export default defineNuxtConfig({
     '/**': {
       headers: { 'cache-control': 'public, max-age=0, s-maxage=60, stale-while-revalidate=1800' },
     },
+    '/': PER_VISITOR,
+    '/propiedades': PER_VISITOR,
+    '/propiedades/**': PER_VISITOR,
+    '/blog': PER_VISITOR,
+    '/blog/**': PER_VISITOR,
+    '/publicar-propiedad': PER_VISITOR,
+    '/publicar-propiedad/**': PER_VISITOR,
+    '/como-funciona': PER_VISITOR,
+    '/como-funciona/**': PER_VISITOR,
+    '/hero/**': STATIC_MEDIA,
+    '/lifestyle/**': STATIC_MEDIA,
+    '/logo-mika-dark.webp': STATIC_MEDIA,
+    '/logo-mika-light.webp': STATIC_MEDIA,
+    '/hero-poster.webp': STATIC_MEDIA,
+    '/fondoblogs.webp': STATIC_MEDIA,
+    '/fondoblogs-mobile.webp': STATIC_MEDIA,
     '/admin/**': { headers: { 'cache-control': 'no-store' } },
     '/api/**': { headers: { 'cache-control': 'no-store' } },
   },
@@ -95,15 +126,7 @@ export default defineNuxtConfig({
       viewport: 'width=device-width, initial-scale=1',
       link: [
         { rel: 'icon', type: 'image/webp', href: '/favicon.webp' },
-        { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
-        { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
       ],
-      // Fonts without blocking the first paint: a stylesheet added by a script
-      // doesn't hold it back. (A <link media="print" onload> here is put back to
-      // "print" when the page hydrates, and the fonts never show.)
-      script: [{
-        innerHTML: `var l=document.createElement('link');l.rel='stylesheet';l.href='${FONTS}';document.head.appendChild(l)`,
-      }],
     },
   },
 

@@ -41,7 +41,7 @@ export default defineEventHandler(async (event) => {
   const { error: uploadError } = await getSupabase()
     .storage
     .from(BUCKET)
-    .upload(path, optimized, { contentType, upsert: false })
+    .upload(path, optimized, { contentType, upsert: false, cacheControl: '31536000' })
 
   if (uploadError) {
     throw createError({ statusCode: 500, statusMessage: uploadError.message, data: { error: uploadError.message } })
