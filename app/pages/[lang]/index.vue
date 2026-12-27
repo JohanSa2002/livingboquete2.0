@@ -58,8 +58,8 @@ function openEvent(el: HTMLElement, event: EventItem) {
           </div>
           <h2 class="attractions-h2" data-reveal="slide-right" style="font-family:var(--font-display);font-weight:700;font-size:clamp(34px,4.4vw,52px);line-height:1.02;letter-spacing:-.02em;margin:0;color:var(--color-ink)">
             {{ lang === 'en'
-              ? 'Six reasons to get lost — and find yourself — in the mountains of Boquete.'
-              : 'Seis razones para perderse —y reencontrarse— en las montañas de Boquete.' }}
+              ? 'Reasons to get lost — and find yourself — in the mountains of Boquete.'
+              : 'Razones para perderse —y reencontrarse— en las montañas de Boquete.' }}
           </h2>
         </div>
       </div>
