@@ -70,7 +70,10 @@ async function readFromSupabase(table: ContentTable, { id, exclude, limit, top, 
   // Listings only ever render the card fields; the article body is the bulk
   // of a post and it's fetched on its own (by id) when the article opens.
   if (table === 'posts') {
-    return list.map(({ body: _body, ...summary }: any) => summary)
+    return list.map(({ body, ...summary }: any) => ({
+      ...summary,
+      minutes: { es: readingMinutes(body?.es ?? []), en: readingMinutes(body?.en ?? []) },
+    }))
   }
   if (table === 'listings') {
     return list.map(({ desc: _desc, reviewsList: _reviews, images: _images, ...summary }: any) => summary)

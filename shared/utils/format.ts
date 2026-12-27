@@ -18,3 +18,9 @@ export function formatDate(value?: string | null): string {
 
   return `${map.year}/${map.month}/${map.day} ${map.hour}:${map.minute} ${map.dayPeriod}`
 }
+
+// ~200 words per minute, the usual figure for Spanish/English web reading.
+export function readingMinutes(paragraphs: string[]) {
+  const words = paragraphs.join(' ').split(/\s+/).filter(Boolean).length
+  return Math.max(1, Math.round(words / 200))
+}

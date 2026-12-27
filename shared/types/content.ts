@@ -39,7 +39,10 @@ export interface Post {
 
 // What /api/public/posts returns for listings — the body only travels when an
 // article is fetched by id.
-export type PostSummary = Omit<Post, 'body'>
+export type PostSummary = Omit<Post, 'body'> & {
+  /** Reading time, worked out from the body that stays behind. */
+  minutes?: { es: number; en: number }
+}
 
 export interface Review {
   name: string

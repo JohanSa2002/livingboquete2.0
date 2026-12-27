@@ -41,6 +41,7 @@
   --font-display: 'Manrope', 'Manrope Fallback', system-ui, sans-serif;
   --font-body: 'Inter', 'Inter Fallback', system-ui, sans-serif;
   --font-accent: 'Spectral', Georgia, serif;
+  --font-editorial: 'Playfair Display', Georgia, serif;
 
   --text-hero: clamp(38px, 5.4vw, 64px);
   --text-h2: clamp(28px, 3.4vw, 40px);

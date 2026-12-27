@@ -10,7 +10,7 @@ export type IconName =
   | 'laptop' | 'clock' | 'document' | 'tag' | 'chat' | 'calendar' | 'arrow-right' | 'compass'
   | 'globe' | 'chevron-down' | 'arrow-left' | 'camera' | 'layers' | 'link' | 'expand'
   | 'collapse' | 'locate' | 'map' | 'list' | 'verified' | 'plus' | 'minus' | 'land'
-  | 'area' | 'building' | 'key'
+  | 'area' | 'building' | 'key' | 'arrow-down' | 'arrow-up-right' | 'sparkles'
 
 const props = withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 18 })
 
@@ -53,6 +53,9 @@ const PATHS: Record<IconName, string> = {
   'chat': '<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>',
   'calendar': '<path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/>',
   'arrow-right': '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+  'arrow-down': '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+  'arrow-up-right': '<path d="M7 7h10v10"/><path d="M7 17 17 7"/>',
+  'sparkles': '<path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/>',
   'compass': '<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/>',
   'globe': '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
   'chevron-down': '<path d="m6 9 6 6 6-6"/>',

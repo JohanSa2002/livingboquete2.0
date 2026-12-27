@@ -28,9 +28,3 @@ export function blogArtStyle(seed: string) {
   const a = ART[h % ART.length]!
   return { '--art-pos': a.pos, '--art-bg': a.bg }
 }
-
-// ~200 words per minute, the usual figure for Spanish/English web reading.
-export function readingMinutes(paragraphs: string[]) {
-  const words = paragraphs.join(' ').split(/\s+/).filter(Boolean).length
-  return Math.max(1, Math.round(words / 200))
-}

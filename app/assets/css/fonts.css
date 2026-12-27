@@ -42,6 +42,28 @@
   unicode-range: U+100-130, U+132-151, U+154-2BA, U+1E00-1EFF;
 }
 
+/* Only the blog uses this one, so only the blog downloads it. */
+@font-face {
+  font-family: 'Playfair Display'; font-style: normal; font-weight: 400 700; font-display: swap;
+  src: url('@fontsource-variable/playfair-display/files/playfair-display-latin-wght-normal.woff2') format('woff2');
+  unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+300-301, U+303-304, U+308-309, U+323, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Playfair Display'; font-style: normal; font-weight: 400 700; font-display: swap;
+  src: url('@fontsource-variable/playfair-display/files/playfair-display-latin-ext-wght-normal.woff2') format('woff2');
+  unicode-range: U+100-130, U+132-151, U+154-2BA, U+1E00-1EFF;
+}
+@font-face {
+  font-family: 'Playfair Display'; font-style: italic; font-weight: 400 700; font-display: swap;
+  src: url('@fontsource-variable/playfair-display/files/playfair-display-latin-wght-italic.woff2') format('woff2');
+  unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+300-301, U+303-304, U+308-309, U+323, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Playfair Display'; font-style: italic; font-weight: 400 700; font-display: swap;
+  src: url('@fontsource-variable/playfair-display/files/playfair-display-latin-ext-wght-italic.woff2') format('woff2');
+  unicode-range: U+100-130, U+132-151, U+154-2BA, U+1E00-1EFF;
+}
+
 /* What shows until they arrive: Arial stretched to take the same room, so the
    text doesn't move when the real font replaces it. */
 @font-face {

@@ -24,6 +24,7 @@
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.0",
     "@fontsource-variable/manrope": "^6.0.0",
+    "@fontsource-variable/playfair-display": "^5.3.1",
     "@fontsource/spectral": "^6.0.0",
     "@nuxt/image": "^2.1.0",
     "@photo-sphere-viewer/core": "^5.15.1",

@@ -114,6 +114,7 @@ export default defineNuxtConfig({
     '/logo-mika-dark.webp': STATIC_MEDIA,
     '/logo-mika-light.webp': STATIC_MEDIA,
     '/hero-poster.webp': STATIC_MEDIA,
+    '/journal/**': STATIC_MEDIA,
     '/fondoblogs.webp': STATIC_MEDIA,
     '/fondoblogs-mobile.webp': STATIC_MEDIA,
     '/admin/**': { headers: { 'cache-control': 'no-store' } },
